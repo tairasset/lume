@@ -1,0 +1,89 @@
+/* «Обложка»: цвет даёт сама книга. --hue приходит от текущей обложки. */
+:root[data-look='cover'] {
+  --bg: hsl(var(--hue) 22% 7%); --sink: hsl(var(--hue) 18% 13%); --raise: hsl(var(--hue) 22% 16%); --edge: hsl(var(--hue) 16% 32%); --text: #fff; --dim: hsl(var(--hue) 18% 78%);
+  --accent: hsl(var(--hue) 72% 74%); --on-accent: #1a1012; --gold: #fff; --on-gold: hsl(var(--hue) 40% 14%); --danger: #ffab9a; --bar: #120d10;
+  --display: 'Onest Variable', system-ui, sans-serif; --ui: 'Onest Variable', system-ui, sans-serif; --serif: 'Source Serif 4 Variable', Georgia, serif;
+}
+.ambient { position: fixed; z-index: -1; inset: -90px; width: calc(100% + 180px); height: calc(100% + 180px); object-fit: cover; object-position: center 30%; filter: blur(70px) saturate(1.5) brightness(0.62); animation: ambient 0.7s ease-out; }
+@keyframes ambient { from { opacity: 0; } }
+[data-look='cover'] .app { isolation: isolate; min-height: 100vh; }
+[data-look='cover'] .app::before { content: ''; position: fixed; z-index: -1; inset: 0; background: linear-gradient(rgb(12 8 12 / 0.12), rgb(12 8 12 / 0.66)); }
+[data-look='cover'] main:not([data-route='home'])::before { content: ''; position: fixed; z-index: -1; inset: 0; background: hsl(var(--hue) 22% 7% / 0.72); }
+[data-look='cover'] main { position: relative; }
+[data-look='cover'] .btn { border-radius: 30px; }
+[data-look='cover'] .btn.quiet { background: #ffffff21; box-shadow: none; }
+[data-look='cover'] .btn.gold { font-weight: 650; }
+[data-look='cover'] .stagefront { max-width: none; text-align: center; padding-top: 12px; }
+.coverflow { position: relative; height: clamp(270px, 46vh, 420px); touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.coverflow button { --s: calc(1 - 0.17 * var(--d)); position: absolute; top: 0; left: 50%; height: 100%; aspect-ratio: 2 / 3; transform: translateX(calc(-50% + var(--o) * 66%)) scale(var(--s)); transition: transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.38s, opacity 0.38s; filter: brightness(calc(1 - 0.2 * var(--d))); opacity: min(1, calc(3.4 - var(--d))); }
+.coverflow button[data-far] { opacity: 0; pointer-events: none; }
+.coverflow .cover { height: 100%; border-radius: 9px; box-shadow: 0 26px 56px rgb(0 0 0 / 0.55); }
+.coverflow .cover.plain { font-size: 28px; }
+[data-look='cover'] .stagefront > :not(.coverflow) { position: relative; z-index: 10; }
+[data-look='cover'] .stagefront h1 { margin: 30px auto 0; max-width: 24ch; font: 680 clamp(27px, 3vw, 38px)/1.15 var(--display); letter-spacing: -0.02em; text-wrap: balance; }
+[data-look='cover'] .stagefront .author { margin-top: 6px; font-size: 17px; color: #ffffffc9; }
+.scrub { display: flex; gap: 4px; width: min(680px, 100%); margin: 20px auto 0; }
+.scrub button { flex: 1 1 0; min-width: 3px; padding: 11px 0; }
+.scrub i { display: block; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #fff var(--done), #ffffff42 var(--done)); transition: transform 0.15s; }
+.scrub button:hover i { transform: scaleY(2); }
+.times { display: flex; justify-content: space-between; gap: 20px; width: min(680px, 100%); margin: 0 auto; font-size: 14.5px; color: #ffffffc2; }
+.times span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.times span:last-child { white-space: nowrap; }
+.controls { display: flex; justify-content: center; align-items: center; gap: 14px; margin: 24px 0 8px; }
+.controls .btn { min-height: 52px; padding-inline: 24px; }
+.controls .btn.gold { min-height: 62px; padding-inline: 42px; font-size: 18px; order: 0; }
+[data-look='cover'] .section-head { margin-top: 56px; }
+[data-look='cover'] .section-head h2 { font-size: 27px; font-weight: 650; letter-spacing: -0.02em; }
+[data-look='cover'] .stand { padding: 0 14px; } [data-look='cover'] .stand::after { content: none; }
+[data-look='cover'] .shelf { margin-inline: -14px; }
+[data-look='cover'] .stand .cover { border-radius: 7px; box-shadow: 0 14px 30px rgb(0 0 0 / 0.4); }
+[data-look='cover'] .cover.slot { background: #ffffff14; border: 2px dashed #ffffff55; box-shadow: none; }
+[data-look='cover'] .book :is(.title, .author, .state), [data-look='cover'] .book > .author { padding-inline: 14px; }
+[data-look='cover'] .book .title { font-size: 16px; font-weight: 600; margin-top: 12px; }
+[data-look='cover'] .offline { background: #ffffff1a; max-width: 760px; margin-inline: auto; margin-top: 28px; }
+[data-look='cover'] .banner { min-height: 0; padding: 30px 0 14px; background: none !important; box-shadow: none; }
+[data-look='cover'] .banner h1 { font-size: clamp(38px, 5vw, 58px); font-weight: 700; letter-spacing: -0.03em; }
+[data-look='cover'] .banner p { color: var(--dim); font-size: 17px; }
+[data-look='cover'] .word-main h2 { font-size: 24px; font-weight: 650; }
+[data-look='cover'] :is(.words li, .set) { border-color: #ffffff1f; }
+[data-look='cover'] .notes li { background: #ffffff17; border-radius: 16px; }
+[data-look='cover'] .thought { font: 600 20px/1.4 var(--ui); }
+[data-look='cover'] .set h2 { font-size: 24px; font-weight: 650; }
+[data-look='cover'] :is(.search, select, .field input, .choice, .warn) { background: #ffffff17; }
+[data-look='cover'] select option { background: #1d1719; }
+[data-look='cover'] .review { background: none !important; box-shadow: none; }
+[data-look='cover'] .card { background: hsl(var(--hue) 40% 94%); color: hsl(var(--hue) 40% 12%); --accent: hsl(var(--hue) 60% 32%); --dim: hsl(var(--hue) 18% 34%); --gold: hsl(var(--hue) 45% 16%); --on-gold: #fff; border-radius: 26px; box-shadow: 0 40px 90px rgb(0 0 0 / 0.5); }
+[data-look='cover'] .card h2 { font-weight: 700; letter-spacing: -0.03em; }
+[data-look='cover'] .grades .btn { border-radius: 14px; }
+[data-look='cover'] .toast { background: #fff; }
+[data-look='cover'] .empty { font: 500 19px/1.55 var(--ui); }
+[data-look='cover'] .dialog { border: 0; border-radius: 22px; }
+[data-look='cover'] .tcard { border: 0; border-radius: 20px; } [data-look='cover'] .tcard-head h2, [data-look='cover'] .panel h2 { font-size: 27px; font-weight: 680; letter-spacing: -0.02em; }
+[data-look='cover'] .panel { border: 0; }
+[data-look='cover'] .reader { --desk: hsl(var(--hue) 26% 5%); }
+[data-look='cover'] .sheet { border-radius: 14px; }
+[data-look='cover'] .where b, [data-look='cover'] .folios { font: 600 15px/1.3 var(--ui); }
+[data-look='cover'] .peek { border-radius: 18px; }
+[data-look='cover'] .flow :is(h1, h2) { font-weight: 660; }
+
+@media (min-width: 761px) {
+  [data-look='cover'] .rail { gap: 6px; align-items: center; height: 76px; padding: 0 clamp(20px, 3.4vw, 48px); background: none; }
+  [data-look='cover'] .rail a { padding: 0 13px; color: #ffffffc4; } [data-look='cover'] .rail a[aria-current] { color: #fff; font-weight: 600; }
+  [data-look='cover'] .rail .logo { font-size: 25px; letter-spacing: -0.02em; margin: 0 14px 0 0; padding: 0; color: #fff; }
+  [data-look='cover'] .rail .look-btn { margin-left: auto; margin-right: 176px; min-height: 44px; border-radius: 30px; background: #ffffff21; color: #fff; padding: 0 20px; }
+  [data-look='cover'] .rail .look-btn:only-child, [data-look='cover'] .app:has(main:not([data-route='home'])) .look-btn { margin-right: 0; }
+  [data-look='cover'] .home-bar { display: block; } [data-look='cover'] .home-bar b { display: none; }
+  [data-look='cover'] .home-bar .add-btn { position: absolute; top: -60px; right: clamp(20px, 3.4vw, 48px); display: flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 30px; background: #ffffff21; } [data-look='cover'] .home-bar .add-btn .icon { display: none; }
+  [data-look='cover'] main { padding-top: 0; }
+}
+@media (max-width: 760px) {
+  [data-look='cover'] .rail { inset: auto 14px calc(12px + env(safe-area-inset-bottom)); padding: 6px; border: 0; border-radius: 34px; background: #191216e6; backdrop-filter: blur(24px) saturate(1.4); }
+  [data-look='cover'] .rail a { font-size: 12px; min-height: 50px; border-radius: 28px; color: #ffffffb8; }
+  [data-look='cover'] .rail a[aria-current] { background: #ffffff26; color: #fff; font-weight: 600; }
+  [data-look='cover'] .stagefront { padding-top: 6px; }
+  .coverflow { height: min(44vh, 330px); overflow-x: clip; margin-inline: -16px; }
+  .coverflow button { transform: translateX(calc(-50% + var(--o) * 72%)) scale(var(--s)); }
+  [data-look='cover'] .stagefront > :not(.coverflow) { position: relative; z-index: 10; }
+[data-look='cover'] .stagefront h1 { margin-top: 24px; }
+  .controls { gap: 10px; flex-wrap: wrap; } .controls .btn { padding-inline: 20px; min-height: 50px; } .controls .btn.gold { flex: 1 0 100%; order: -1; min-height: 56px; }
+}

@@ -28,12 +28,14 @@ interface Props {
   onSpan: (start: number, end: number) => void;
   onHighlight: (c: NoteColor) => void;
   onNote: () => void;
+  /** Есть, если это место прозвучало в записи. */
+  onListen?: () => void;
   onClose: () => void;
 }
 
 const WIDTH = 410;
 
-export function TranslateCard({ pick, book, auto, onSpan, onHighlight, onNote, onClose }: Props) {
+export function TranslateCard({ pick, book, auto, onSpan, onHighlight, onNote, onListen, onClose }: Props) {
   const { query } = pick;
   const english = /^en/i.test(book.language);
   const [gloss, setGloss] = useState<Gloss | null>();
@@ -137,6 +139,7 @@ export function TranslateCard({ pick, book, auto, onSpan, onHighlight, onNote, o
           ? <button className="btn quiet" onClick={() => void db.words.delete(id)}><Icon name="check" />В словаре</button>
           : <button className="btn primary" disabled={saved === undefined || (!here && !fail)} onClick={save}><Icon name="plus" />В словарь</button>)}
         <button className={`btn ${gloss ? 'quiet' : 'primary'}`} onClick={onNote}><Icon name="notes" />Заметка</button>
+        {onListen && <button className="btn quiet" onClick={onListen}><Icon name="ears" />Слушать отсюда</button>}
         {ai.on && !ai.text && <button className="btn quiet" disabled={ai.busy} onClick={() => void explain()}><Icon name="spark" />{ai.busy ? 'Думаю…' : 'Объяснить'}</button>}
         <div className="swatches" role="group" aria-label="Выделить цветом">
           {(Object.entries(COLORS) as [NoteColor, string][]).map(([c, label]) => <button key={c} className={`swatch bg-${c}`} aria-label={`Выделить: ${label}`} onClick={() => onHighlight(c)} />)}

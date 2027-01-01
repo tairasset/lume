@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import art from '../assets/art-rome.jpg';
 import { AiError, getAi, isReady, listModels, PROVIDERS, setAi, type AiConfig, type Provider } from '../core/ai';
-import { FONTS, palette, withLook, type Appearance } from '../core/appearance';
+import { FONTS, type Appearance, type LookName } from '../core/appearance';
 import { exportBackup, restoreBackup } from '../core/backup';
 import { download } from '../core/knowledge';
 import { ImportError } from '../core/model';
@@ -11,16 +11,16 @@ import { AppearancePanel, Choice, Toggle } from './AppearancePanel';
 import type { Notice } from './App';
 import { plural } from './hooks';
 import { Icon } from './icons';
+import { LookCards } from './LookPicker';
 
 const SAMPLE = 'I went to the woods because I wished to live deliberately, to front only the essential facts of life, and see if I could not learn what it had to teach.';
 
 function Preview({ a }: { a: Appearance }) {
-  const p = palette(a, false);
   const parts: React.ReactNode[] = [];
   let at = 0;
   if (a.fast) for (const [s, e] of fastRanges(SAMPLE, a.strength)) { parts.push(SAMPLE.slice(at, s), <b key={s} style={{ fontWeight: Math.min(900, a.weight + 300) }}>{SAMPLE.slice(s, e)}</b>); at = e; }
   parts.push(SAMPLE.slice(at));
-  return <p className="preview" lang="en" style={{ background: p.bg, color: p.ink, fontFamily: FONTS[a.font].css, fontSize: a.size, lineHeight: a.line, fontWeight: a.weight, textAlign: a.justify ? 'justify' : 'start', paddingInline: `${a.margin + 3}%` }}>{parts}</p>;
+  return <p className="preview" lang="en" style={{ background: 'var(--page)', color: 'var(--ink)', fontFamily: FONTS[a.font].css, fontSize: a.size, lineHeight: a.line, fontWeight: a.weight, textAlign: a.justify ? 'justify' : 'start', paddingInline: `${a.margin + 3}%` }}>{parts}</p>;
 }
 
 function Ai() {
@@ -72,9 +72,9 @@ function Ai() {
   );
 }
 
-interface Props { value: Appearance; onChange: (p: Partial<Appearance>) => void; onRestored: () => void; onNotice: (n: Notice) => void }
+interface Props { value: Appearance; onLook: (l: LookName) => void; onChange: (p: Partial<Appearance>) => void; onRestored: () => void; onNotice: (n: Notice) => void }
 
-export function Settings({ value, onChange, onRestored, onNotice }: Props) {
+export function Settings({ value, onLook, onChange, onRestored, onNotice }: Props) {
   const [translator, setTranslator] = useState<'idle' | 'busy' | 'ready' | 'missing' | 'error'>('idle');
   const [space, setSpace] = useState('');
   const input = useRef<HTMLInputElement>(null);
@@ -106,12 +106,9 @@ export function Settings({ value, onChange, onRestored, onNotice }: Props) {
       <div className="sets">
         <div>
           <section className="set">
-            <h2>Облик приложения</h2>
-            <div className="looks" role="group" aria-label="Стиль">
-              <button className="look-work" aria-pressed={value.look === 'work'} onClick={() => onChange(withLook(value, 'work'))}><b>Дело</b><span>Бизнес, саморазвитие, нон‑фикшн</span></button>
-              <button className="look-classic" aria-pressed={value.look === 'classic'} onClick={() => onChange(withLook(value, 'classic'))}><b>Классика</b><span>Романы, философия, мемуары</span></button>
-            </div>
-            <Choice label="Свет" value={value.app} options={[['morning', 'Светлый'], ['evening', 'Тёмный'], ['auto', 'Как в системе']]} onChange={(app) => onChange({ app })} />
+            <h2>Вид приложения</h2>
+            <LookCards value={value.look} onChange={onLook} />
+            {value.look === 'classic' && <Choice label="Свет" value={value.app} options={[['morning', 'Светлый'], ['evening', 'Тёмный'], ['auto', 'Как в системе']]} onChange={(app) => onChange({ app })} />}
           </section>
           <section className="set">
             <h2>Страница книги</h2>
@@ -143,7 +140,7 @@ export function Settings({ value, onChange, onRestored, onNotice }: Props) {
           </section>
           <section className="set about">
             <h2>Из чего сделано</h2>
-            <p>Книги комплекта: Standard Ebooks, общественное достояние. Картины: Иван Шишкин, Томас Икинс, Дэвид Мартин, Джозеф Стелла, Лоуренс Альма-Тадема. Словарь: В. К. Мюллер, 7-е издание (GPL). Переводчик: Mozilla Firefox Translations и Bergamot (MPL).</p>
+            <p>Книги комплекта: Standard Ebooks, общественное достояние. Картины: Иван Шишкин, Томас Икинс, Дэвид Мартин, Джозеф Стелла, Лоуренс Альма-Тадема. Словарь: В. К. Мюллер, 7-е издание (GPL). Переводчик: Mozilla Firefox Translations и Bergamot (MPL). Распознавание речи: NVIDIA NeMo Conformer-CTC Small (CC BY 4.0) и ONNX Runtime (MIT). Записи: LibriVox, общественное достояние.</p>
           </section>
         </div>
       </div>

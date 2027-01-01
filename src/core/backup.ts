@@ -15,6 +15,8 @@ interface Manifest {
   progress: Progress[];
   notes?: (Omit<Note, 'voice'> & { voice?: { mime: string; seconds: number } })[];
   words?: Word[];
+  /** Разметка записей: сами записи большие и в копию не входят, но к тому же файлу разметка подойдёт сразу. */
+  syncs?: { bookId: string; hash: string }[];
   appearance?: unknown;
 }
 
@@ -22,16 +24,19 @@ interface Manifest {
 export async function exportBackup(): Promise<Blob> {
   const books = await db.books.toArray();
   const notes = await db.notes.toArray();
+  const syncs = (await db.syncs.toArray()).filter((s) => s.until === Infinity);
   const manifest: Manifest = {
     app: 'lume', format: FORMAT, createdAt: Date.now(),
     books: books.map(({ id, checksum, format, fileName, addedAt }) => ({ id, checksum, format, fileName, addedAt })),
     progress: await db.progress.toArray(),
     notes: notes.map(({ voice, ...n }) => ({ ...n, ...(voice ? { voice: { mime: voice.mime, seconds: voice.seconds } } : {}) })),
     words: await db.words.toArray(),
+    syncs: syncs.map(({ bookId, hash }) => ({ bookId, hash })),
     appearance: await getSetting('appearance'),
   };
   const zip: Zippable = { 'manifest.json': strToU8(JSON.stringify(manifest)) };
   for (const n of notes) if (n.voice) zip[`voice/${n.id}`] = [new Uint8Array(n.voice.data), { level: 0 }];
+  for (const s of syncs) zip[`sync/${s.bookId}/${s.hash}`] = [new Uint8Array(s.data), { level: 6 }];
   for (const b of books) {
     const o = await db.originals.get(b.id);
     if (!o) throw new Error(`Нет исходного файла книги «${b.title}»`);
@@ -86,6 +91,10 @@ export async function restoreBackup(data: ArrayBuffer): Promise<RestoreResult> {
     if (local && local.updatedAt >= w.updatedAt) continue;
     await db.words.put(w);
     result.words++;
+  }
+  for (const s of manifest.syncs ?? []) {
+    const bytes = files.get(`sync/${s.bookId}/${s.hash}`);
+    if (bytes && (await db.books.get(s.bookId))) await db.syncs.put({ ...s, data: bytes.slice().buffer, until: Infinity });
   }
   if (manifest.appearance && !(await getSetting('appearance'))) await setSetting('appearance', manifest.appearance);
   return result;

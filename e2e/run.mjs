@@ -105,10 +105,10 @@ const tap = async (page, word) => {
 
 const LOOKS = [
   [PHONE, {}],
-  [PHONE, { fast: true, justify: true }],
-  [PHONE, { fast: true, size: 30, line: 1.3, margin: 12, font: 'atkinson' }],
-  [{ width: 874, height: 402 }, { fast: true, strength: 0.7, line: 1.3, font: 'georgia' }],
-  [DESKTOP, { fast: true, size: 23, weight: 600, line: 2.1 }],
+  [PHONE, { look: 'peak', fast: true, justify: true }],
+  [PHONE, { look: 'diary', fast: true, size: 30, line: 1.3, margin: 12, font: 'atkinson' }],
+  [{ width: 874, height: 402 }, { look: 'classic', fast: true, strength: 0.7, line: 1.3, font: 'georgia' }],
+  [DESKTOP, { look: 'room', fast: true, size: 23, weight: 600, line: 2.1 }],
 ];
 
 const tests = {
@@ -386,22 +386,72 @@ const tests = {
     assert((await at()) !== before && !(await peek.count()), 'Свайп не перелистнул');
     assert(!page.errors.length, page.errors.join());
   },
-  async 'стиль: «Дело» и «Классика» меняются целиком, своё сохраняется'() {
+  async 'вид: все пять меняются одной кнопкой, своё сохраняется'() {
+    for (const view of [DESKTOP, PHONE]) {
+      const page = await fresh(view);
+      await page.goto(server.url);
+      await shelfReady(page);
+      const state = () => page.evaluate(() => ({ look: document.documentElement.dataset.look, page: document.documentElement.style.getPropertyValue('--page') }));
+      assert((await state()).look === 'cover', 'Первым должен быть вид «Обложка»');
+      await page.locator('.look-btn:visible').first().click();
+      for (const [name, look, bg] of [['Комната', 'room', '#fdeed7'], ['Ежедневник', 'diary', '#fffefa'], ['Вершина', 'peak', '#eef3f3'], ['Классика', 'classic', '#f6efe2'], ['Обложка', 'cover']]) {
+        await page.locator('.look-tray button', { hasText: name }).click();
+        await page.waitForFunction((l) => document.documentElement.dataset.look === l, look);
+        const s = await state();
+        assert(!bg || s.page === bg, `${name}: ${s.page}`);
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${name}: экран шире телефона`);
+        await page.getByTestId('continue').waitFor();
+      }
+      await page.goto(`${server.url}#/settings`);
+      await page.getByRole('button', { name: 'Сепия' }).click();
+      await page.getByRole('button', { name: /^Комната/ }).click();
+      await page.waitForFunction(() => document.documentElement.dataset.look === 'room');
+      assert((await state()).page === '#ead9b8', 'Своя страница потерялась');
+      assert(!page.errors.length, page.errors.join());
+    }
+  },
+  async 'вид: в каждом можно выбрать другую книгу и открыть её'() {
+    await Promise.all(['cover', 'room', 'peak'].map(async (look) => {
+      const page = await fresh(DESKTOP);
+      await page.goto(server.url);
+      await shelfReady(page);
+      await setAppearance(page, { look });
+      await page.getByLabel('Выбрать «Walden»').click();
+      await page.getByTestId('continue').click();
+      await ready(page);
+      assert((await page.locator('.where b').textContent()) === 'Walden', look);
+    }));
+  },
+  async 'аудио: запись сопоставляется с книгой, текст идёт за голосом'() {
+    if (!process.env.AUDIO) return console.log('   пропущено: нужна папка AUDIO с learn.mp3 и read-the-newspapers.m4b');
     const page = await fresh(DESKTOP);
     await page.goto(server.url);
     await shelfReady(page);
-    const state = () => page.evaluate(() => ({ ...document.documentElement.dataset, page: document.documentElement.style.getPropertyValue('--page') }));
-    await page.locator('.bars button').nth(3).click();
+    const { id } = (await readAll(page, 'books')).find((b) => b.fileName === 'money.epub');
+    await page.goto(`${server.url}#/listen/${id}`);
     await ready(page);
-    assert(Number(await page.getByTestId('stage').getAttribute('data-chapter')) > 0, 'Карта открыла не ту главу');
-    await page.goto(`${server.url}#/settings`);
-    await page.getByRole('button', { name: /^Классика/ }).click();
-    let s = await state();
-    assert(s.look === 'classic' && s.app === 'evening' && s.page === '#f6efe2', JSON.stringify(s));
-    await page.getByRole('button', { name: 'Сепия' }).click();
-    await page.getByRole('button', { name: /^Дело/ }).click();
-    s = await state();
-    assert(s.look === 'work' && s.app === 'morning' && s.page === '#ead9b8', JSON.stringify(s));
+    await page.getByTestId('audio-input').setInputFiles(['learn.mp3', 'read-the-newspapers.m4b'].map((f) => join(process.env.AUDIO, f)));
+    await page.getByText('Текст и голос идут вместе').waitFor({ timeout: 90_000 });
+    await page.getByRole('button', { name: 'Слушать с этой страницы' }).click();
+    const voiced = () => page.waitForFunction(() => [...(CSS.highlights.get('lume-voice') ?? [])][0]?.toString()).then((h) => h.jsonValue());
+    await page.getByLabel('Место в записи').fill('40');
+    await page.waitForFunction(() => [...(CSS.highlights.get('lume-voice') ?? [])][0]?.toString().startsWith('Every man should make his son or daughter learn'));
+    const on = () => page.getByTestId('stage').evaluate((e) => `${e.dataset.chapter}:${e.dataset.page}`);
+    const home = await on();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(600);
+    assert((await on()) !== home, 'Голос не отпускает страницу');
+    await page.getByText('К диктору').click();
+    await page.waitForFunction((h) => { const e = document.querySelector('[data-testid=stage]'); return `${e.dataset.chapter}:${e.dataset.page}` === h; }, home);
+    await voiced();
+    const at = await page.evaluate(() => { const r = [...CSS.highlights.get('lume-voice')][0].getClientRects()[0]; return [r.left + 30, r.top + r.height / 2]; });
+    await page.mouse.click(...at);
+    await page.getByTestId('tcard').waitFor();
+    await page.getByLabel('Слушать', { exact: true }).last().waitFor();
+    await page.getByLabel('Закрыть перевод').click();
+    await page.getByLabel('Пауза').waitFor();
+    assert(!page.errors.length, page.errors.join());
   },
   async 'книгу можно перетащить в окно'() {
     const page = await fresh(DESKTOP);
@@ -410,7 +460,7 @@ const tests = {
     const data = [...new TextEncoder().encode('My dropped book\n\nIt was a quiet morning. The reader opened the window and smiled.')];
     const dt = await page.evaluateHandle((d) => { const t = new DataTransfer(); t.items.add(new File([new Uint8Array(d)], 'Dropped.txt', { type: 'text/plain' })); return t; }, data);
     await page.dispatchEvent('main', 'dragenter', { dataTransfer: dt });
-    await page.getByText('Отпустите, и книга встанет на полку').waitFor();
+    await page.getByText('Отпустите файл здесь').waitFor();
     await page.dispatchEvent('main', 'drop', { dataTransfer: dt });
     await ready(page);
     assert((await visible(page)).includes('quietmorning'), 'Книга не открылась');

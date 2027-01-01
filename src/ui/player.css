@@ -1,0 +1,25 @@
+/* Плеер, панель записи и подсветка голоса. */
+.reader.listening { grid-template-rows: calc(56px + env(safe-area-inset-top)) minmax(0, 1fr) auto; }
+.player { position: relative; display: grid; justify-items: center; gap: 2px; padding: 8px 20px calc(10px + env(safe-area-inset-bottom)); color: var(--text); }
+.seek { display: grid; grid-template-columns: 56px minmax(0, 1fr) 56px; align-items: center; gap: 10px; width: min(720px, 100%); font-size: 13.5px; color: var(--dim); font-variant-numeric: tabular-nums; } .seek span:first-child { text-align: right; }
+.seek input { width: 100%; height: 24px; margin: 0; accent-color: var(--accent); }
+.keys { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.keys .text { min-width: 48px; height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; border-radius: 22px; font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums; color: var(--text); }
+.keys .round { color: var(--text); }
+.keys .play { display: grid; place-items: center; width: 54px; height: 54px; margin: 0 6px; border-radius: 50%; background: var(--gold); color: var(--on-gold); } .keys .play .icon { width: 28px; height: 28px; } .keys .play path { stroke-width: 2.2; }
+.player .note { font-size: 13px; color: var(--dim); }
+.player .shut { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); }
+.to-voice { position: fixed; z-index: 16; left: 50%; bottom: calc(112px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 20px; border-radius: 22px; background: var(--gold); color: var(--on-gold); font-weight: 600; box-shadow: 0 10px 30px rgb(0 0 0 / 0.35); }
+::highlight(lume-voice) { background-color: rgb(232 170 80 / 0.24); }
+::highlight(lume-voiced) { background-color: rgb(232 150 50 / 0.5); }
+[data-look='cover'] ::highlight(lume-voice) { background-color: rgb(255 255 255 / 0.11); } [data-look='cover'][data-page='dark'] ::highlight(lume-voiced) { background-color: rgb(255 255 255 / 0.28); }
+[data-look='diary'] ::highlight(lume-voice) { background-color: #fff0a8; } [data-look='diary'] ::highlight(lume-voiced) { background-color: #ffd94a; }
+[data-page='dark']:not([data-look='cover']) ::highlight(lume-voice) { background-color: rgb(255 255 255 / 0.1); }
+[data-page='dark']:not([data-look='cover']) ::highlight(lume-voiced) { background-color: rgb(232 183 94 / 0.45); }
+.audio-panel { display: grid; gap: 14px; justify-items: start; } .audio-panel h2 { margin-bottom: 4px; } .audio-panel hr { margin: 6px 0; }
+.ready, .syncing { display: grid; gap: 10px; justify-items: start; width: 100%; padding: 16px 18px; border-radius: 12px; background: var(--sink); } .ready b { font-size: 18px; }
+.busy { display: flex; align-items: center; gap: 12px; }
+@media (max-width: 760px) {
+  .player { padding-inline: 10px; --text: var(--ink); --dim: color-mix(in oklab, var(--ink) 72%, var(--page)); } .keys { gap: 2px; } .keys .play { margin: 0 4px; } .keys .text { min-width: 44px; } .player .shut { display: none; }
+  .seek { grid-template-columns: 48px minmax(0, 1fr) 48px; }
+}

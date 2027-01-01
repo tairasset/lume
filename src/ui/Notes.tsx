@@ -31,7 +31,7 @@ export function Notes() {
   return (
     <div className="page">
       <header className="banner" style={{ backgroundImage: `url(${art})` }}>
-        <h1>Заметки</h1>
+        <h1>Мысли</h1>
         <p>{notes?.length ? plural(notes.length, 'запись', 'записи', 'записей') : 'Цитаты и ваши мысли о них'}</p>
       </header>
       {notes && !notes.length ? (

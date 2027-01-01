@@ -20,7 +20,7 @@ export default defineConfig(({ mode }) => {
             injectRegister: null,
             includeAssets: ['icon-180.png'],
             workbox: {
-              globPatterns: ['**/*.{js,css,html,woff2,png,svg,jpg,bin,epub,wasm}'], globIgnores: ['lume-data/**'], maximumFileSizeToCacheInBytes: 12e6,
+              globPatterns: ['**/*.{js,css,html,woff2,png,svg,jpg,webp,bin,epub,wasm}'], globIgnores: ['lume-data/**'], maximumFileSizeToCacheInBytes: 12e6,
               // Модель переводчика (34 МБ) сохраняется при первом переводе и дальше работает офлайн.
               runtimeCaching: [{ urlPattern: /\/lume-data\//, handler: 'CacheFirst', options: { cacheName: 'lume-data', expiration: { maxEntries: 10 } } }],
             },

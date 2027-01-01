@@ -15,7 +15,7 @@ export function Words({ due }: { due: number }) {
   return (
     <div className="page">
       <header className="banner" style={{ backgroundImage: `url(${art})` }}>
-        <h1>Словарь</h1>
+        <h1>Слова</h1>
         <p>{words?.length ? plural(words.length, 'слово', 'слова', 'слов') : 'Слова из ваших книг'}</p>
       </header>
       {words && !words.length ? (

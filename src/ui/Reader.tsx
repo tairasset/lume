@@ -6,14 +6,18 @@ import { hitAt, offsetAt, rangeOf, spotOf, yOf } from '../reader/flow';
 import { checkBook, columnWidth, layoutChapter, type BookCheck, type Layout, type Viewport } from '../reader/layout';
 import { pageAt } from '../reader/paginate';
 import { AppearancePanel } from './AppearancePanel';
+import { AudioPanel } from './AudioPanel';
 import { useLive } from './hooks';
 import { Icon } from './icons';
 import { NoteEditor } from './NoteEditor';
 import { Peek, type PeekAt } from './Peek';
 import { PdfPages } from './PdfPages';
+import { Player } from './Player';
+import { coverOf, markToday } from './shelf';
 import { TranslateCard, type Pick } from './TranslateCard';
+import { useNarration } from './useNarration';
 
-interface Props { bookId: string; at?: Anchor; appearance: Appearance; onAppearance: (p: Partial<Appearance>) => void; onClose: () => void }
+interface Props { bookId: string; at?: Anchor; listen?: boolean; appearance: Appearance; onAppearance: (p: Partial<Appearance>) => void; onClose: () => void }
 type Target = Anchor | { chapter: number; end: true };
 
 const number = new Intl.NumberFormat('ru');
@@ -29,13 +33,13 @@ function paint(name: string, ranges: (Range | undefined)[]): void {
   else CSS.highlights.delete(name);
 }
 
-export function Reader({ bookId, at, appearance, onAppearance, onClose }: Props) {
+export function Reader({ bookId, at, listen, appearance, onAppearance, onClose }: Props) {
   const [book, setBook] = useState<Book | null>();
   const [chapter, setChapter] = useState<Chapter>();
   const [shown, setShown] = useState<{ layout: Layout; chapter: Chapter; spread: boolean }>();
   const [page, setPage] = useState(0);
   const [box, setBox] = useState<Viewport>();
-  const [panel, setPanel] = useState<'toc' | 'look'>();
+  const [panel, setPanel] = useState<'toc' | 'look' | 'audio'>();
   const [back, setBack] = useState<Anchor>();
   const [fraction, setFraction] = useState(0);
   const [pick, setPick] = useState<Pick>();
@@ -43,6 +47,10 @@ export function Reader({ bookId, at, appearance, onAppearance, onClose }: Props)
   const [original, setOriginal] = useState<number>();
   const [total, setTotal] = useState(0);
   const layout = shown?.layout;
+  const art = useLive(async () => (book ? await coverOf(book) : undefined), [book?.id]);
+  const voice = useNarration(bookId, book?.title ?? '', book?.author ?? '', art);
+  /** Страница идёт за диктором, пока читатель сам не уйдёт в другое место. */
+  const [follow, setFollow] = useState(true);
 
   const stage = useRef<HTMLDivElement>(null);
   const left = useRef<HTMLDivElement>(null);
@@ -102,7 +110,7 @@ export function Reader({ bookId, at, appearance, onAppearance, onClose }: Props)
     return () => {
       map.forEach((u) => URL.revokeObjectURL(u));
       map.clear();
-      ['lume-pick', 'lume-sentence', 'note-gold', 'note-green', 'note-rose', 'note-blue', 'lume-peek'].forEach((n) => paint(n, []));
+      ['lume-pick', 'lume-sentence', 'note-gold', 'note-green', 'note-rose', 'note-blue', 'lume-peek', 'lume-voice', 'lume-voiced'].forEach((n) => paint(n, []));
     };
   }, [bookId, go]);
 
@@ -200,7 +208,8 @@ export function Reader({ bookId, at, appearance, onAppearance, onClose }: Props)
     for (const c of ['gold', 'green', 'rose', 'blue'] as NoteColor[]) {
       paint(`note-${c}`, shownNotes.filter((n) => n.color === c).flatMap((n) => flows.current.map((f) => rangeOf(f, n.start, n.end))));
     }
-  }, [shownNotes, shown]);
+    // Страница пересаживает текст в новое окно, и прежние диапазоны при этом схлопываются.
+  }, [shownNotes, shown, page]);
 
   const mark = useCallback((name: string, start?: Spot, end?: Spot) =>
     paint(name, start && end ? flows.current.map((f) => rangeOf(f, start, end)) : []), []);
@@ -335,7 +344,86 @@ export function Reader({ bookId, at, appearance, onAppearance, onClose }: Props)
     getSelection()?.removeAllRanges();
   }, []);
 
+  const { word: said, on: listening, playing, play, pause } = voice;
+  const moving = useRef('');
+  // Подсветка предложения и слова, которые звучат.
+  useEffect(() => {
+    const block = listening && said && said.chapter === shown?.chapter.index ? shown.chapter.blocks[said.block] : undefined;
+    if (!block || !said) { mark('lume-voice'); return mark('lume-voiced'); }
+    const [a, b] = block.sentences.findLast(([x]) => x <= said.start) ?? [0, block.text.length];
+    mark('lume-voice', { blockId: block.id, offset: a }, { blockId: block.id, offset: a + block.text.slice(a, b).trimEnd().length });
+    mark('lume-voiced', { blockId: block.id, offset: said.start }, { blockId: block.id, offset: said.end });
+  }, [said, listening, shown, mark, page]);
+  // Страница сама переходит туда, где читает диктор.
+  useEffect(() => {
+    if (!listening || !said || !follow || pick || editing || !shown || shown.chapter !== chapter || original !== undefined) return;
+    if (said.chapter !== shown.chapter.index) {
+      const key = `${said.chapter}`;
+      if (moving.current === key) return;
+      moving.current = key;
+      void db.chapters.get([bookId, said.chapter]).then((c) => go({ chapter: said.chapter, blockId: c?.blocks[said.block]?.id ?? '', offset: said.start }));
+      return;
+    }
+    moving.current = '';
+    const main = flows.current[0];
+    const el = main?.children[said.block];
+    if (!main || !el) return;
+    const y = yOf(main, el, said.start);
+    const l = shown.layout;
+    if (mode === 'scroll') {
+      const host = stage.current!;
+      if (y < host.scrollTop || y > host.scrollTop + host.clientHeight - 70) host.scrollTo({ top: y - host.clientHeight * 0.2, behavior: 'smooth' });
+      return;
+    }
+    const exact = pageAt(l.pages, y);
+    const p = exact - (exact % perTurn);
+    if (p === page) return;
+    setPage(p);
+    remember(anchorAt(l, l.pages[p]!.top), p + perTurn >= l.pages.length);
+    void markToday();
+  }, [said, listening, follow, pick, editing, shown, chapter, original, mode, page, perTurn, bookId, go, remember, anchorAt]);
+
+  /** Открытая карточка ставит голос на паузу, закрытая возвращает. */
+  const held = useRef(false);
+  const busy = !!pick || !!editing || !!peek?.touch;
+  useEffect(() => {
+    if (busy && playing) { held.current = true; pause(); }
+    if (!busy && held.current) { held.current = false; play(); }
+  }, [busy, playing, play, pause]);
+
+  /** Голос начинает с открытой страницы, а если он остановился на ней же, продолжает. */
+  const playHere = useCallback(() => {
+    setFollow(true);
+    voice.setOn(true);
+    const w = voice.spoken();
+    const main = flows.current[0];
+    if (!layout || !shown || !main || !voice.synced) return play();
+    const top = mode === 'scroll' ? stage.current!.scrollTop : layout.pages[page]!.top;
+    const bottom = mode === 'scroll' ? top + stage.current!.clientHeight : layout.pages[Math.min(layout.pages.length, page + perTurn) - 1]!.bottom;
+    const el = w && w.chapter === shown.chapter.index ? main.children[w.block] : undefined;
+    const y = el && voice.time > 1 ? yOf(main, el, w!.start) : -1;
+    if (y >= top && y < bottom) return play();
+    const a = anchorAt(layout, top);
+    play(voice.find(a.chapter, shown.chapter.blocks.findIndex((b) => b.id === a.blockId), a.offset));
+  }, [voice, play, layout, shown, mode, page, perTurn, anchorAt]);
+  const toVoice = () => { moving.current = ''; setFollow(true); };
+  const repeat = () => {
+    const w = voice.spoken();
+    const block = w && w.chapter === shown?.chapter.index ? shown.chapter.blocks[w.block] : undefined;
+    if (!w || !block) return voice.skip(-8);
+    const from = block.sentences.findLast(([x]) => x <= w.start)?.[0] ?? 0;
+    play(voice.find(w.chapter, w.block, from));
+  };
+  const startListening = useRef(listen);
+  useEffect(() => {
+    if (!startListening.current || !shown) return;
+    startListening.current = false;
+    void db.tracks.where('bookId').equals(bookId).count().then((c) => (c ? voice.setOn(true) : setPanel('audio')));
+  }, [shown, bookId, voice]);
+
   const turn = useCallback((step: 1 | -1) => {
+    setFollow(false);
+    void markToday();
     if (original !== undefined) return setOriginal((n) => Math.min(total || 1, Math.max(1, n! + step)));
     if (!book || !chapter || !shown || shown.chapter !== chapter) return;
     closePick();
@@ -414,6 +502,7 @@ export function Reader({ bookId, at, appearance, onAppearance, onClose }: Props)
     if (href?.startsWith('#')) {
       const [c, blockId = ''] = href.slice(1).split('/');
       const from = target.current;
+      setFollow(false);
       if (from && !('end' in from)) setBack(from);
       return void go({ chapter: Number(c), blockId, offset: 0 });
     }
@@ -521,12 +610,13 @@ export function Reader({ bookId, at, appearance, onAppearance, onClose }: Props)
   };
   const leftInChapter = layout ? Math.max(0, layout.pages.length - page - perTurn) : 0;
   return (
-    <div className={`reader ${mode}${spread ? ' spread' : ''}${original !== undefined ? ' original' : ''}${byTap ? ' by-tap' : ''}`}>
+    <div className={`reader ${mode}${spread ? ' spread' : ''}${original !== undefined ? ' original' : ''}${byTap ? ' by-tap' : ''}${listening ? ' listening' : ''}`}>
       <header className="top">
         <button className="top-btn" onClick={onClose}><Icon name="back" /><span>Полка</span></button>
         <span className="where"><b>{book.title}</b><span>{chapter?.title}</span></span>
         {book.format === 'pdf' && <button className="top-btn" aria-pressed={original !== undefined} onClick={toggleOriginal}><Icon name="page" /><span>{original === undefined ? 'Как в PDF' : 'Читать'}</span></button>}
         {english && original === undefined && <button className="top-btn ru" aria-label="Перевод предложений" title="Перевод предложений" aria-pressed={ruOn} onClick={toggleRu}><b>RU</b></button>}
+        {original === undefined && <button className="top-btn" aria-label="Слушать" aria-pressed={listening} onClick={() => { if (listening) { pause(); voice.setOn(false); } else if (voice.tracks.length) voice.setOn(true); else setPanel('audio'); }}><Icon name="ears" /><span>Слушать</span></button>}
         <button className="top-btn" aria-label="Оглавление" onClick={() => setPanel(panel === 'toc' ? undefined : 'toc')}><Icon name="list" /><span>Оглавление</span></button>
         <button className="top-btn" aria-label="Оформление" onClick={() => setPanel(panel === 'look' ? undefined : 'look')}><i className="aa">Аа</i><span>Оформление</span></button>
       </header>
@@ -573,7 +663,12 @@ export function Reader({ bookId, at, appearance, onAppearance, onClose }: Props)
         <button className="side nextp" aria-label="Вперёд" onClick={() => turn(1)}><Icon name="next" /></button>
       </div>
 
-      <footer className="bottom">
+      {listening && original === undefined ? (
+        <>
+          {!follow && voice.word && <button className="to-voice" onClick={toVoice}><Icon name="here" />К диктору</button>}
+          <Player n={voice} bookId={bookId} onPlay={playHere} onRepeat={repeat} onMore={() => setPanel('audio')} onClose={() => { pause(); voice.setOn(false); }} />
+        </>
+      ) : <footer className="bottom">
         {original !== undefined ? <span className="solo">Страница {original}{total ? ` из ${total}` : ''}</span>
           : back ? <button className="link" onClick={() => { const b = back; setBack(undefined); void go(b); }}><Icon name="undo" />Вернуться к месту чтения</button>
           : <>
@@ -581,13 +676,14 @@ export function Reader({ bookId, at, appearance, onAppearance, onClose }: Props)
             <span className="track"><i style={{ width: `${fraction * 100}%` }} /></span>
             <span>{Math.floor(fraction * 100)}%</span>
           </>}
-      </footer>
+      </footer>}
 
       {peek && <Peek key={`${peek.start.blockId}:${peek.start.offset}`} at={peek} />}
       {hint && !peek && <p className="peek-hint" role="status">Коснитесь предложения, и появится перевод. Или удерживайте палец и ведите по строкам. Второе касание откроет слово.</p>}
       {pick && !editing && (
         <TranslateCard
           key={`${pick.start.blockId}:${pick.start.offset}-${pick.end.blockId}:${pick.end.offset}`} pick={pick} book={book} auto={appearance.autoWords}
+          onListen={pick.start && voice.tracks.length && shown ? (() => { const at = voice.find(pick.chapter, shown.chapter.blocks.findIndex((b) => b.id === pick.start.blockId), pick.start.offset); return at && (() => { held.current = false; closePick(); setFollow(true); voice.setOn(true); play(at); }); })() : undefined}
           onSpan={(s, e) => mark('lume-pick', { blockId: pick.sentenceAt.blockId, offset: pick.sentenceAt.offset + s }, { blockId: pick.sentenceAt.blockId, offset: pick.sentenceAt.offset + e })}
           onHighlight={(c) => void db.notes.put(makeNote(c, 'quote')).then(closePick)}
           onNote={() => setEditing({ note: makeNote('gold', 'thought'), isNew: true })} onClose={closePick}
@@ -598,9 +694,9 @@ export function Reader({ bookId, at, appearance, onAppearance, onClose }: Props)
       {panel && (
         <>
           <div className="scrim clear" onClick={() => setPanel(undefined)} />
-          <aside className="panel" aria-label={panel === 'toc' ? 'Оглавление' : 'Оформление'}>
+          <aside className="panel" aria-label={panel === 'toc' ? 'Оглавление' : panel === 'audio' ? 'Слушать книгу' : 'Оформление'}>
             <button className="round panel-close" aria-label="Закрыть" onClick={() => setPanel(undefined)}><Icon name="close" /></button>
-            {panel === 'toc' ? (
+            {panel === 'audio' ? <AudioPanel book={book} n={voice} onListen={() => { setPanel(undefined); playHere(); }} /> : panel === 'toc' ? (
               <>
                 <h2>Оглавление</h2>
                 <ol className="toc">
@@ -608,7 +704,7 @@ export function Reader({ bookId, at, appearance, onAppearance, onClose }: Props)
                     <li key={i}>
                       <button style={{ paddingLeft: `${12 + Math.min(t.depth, 4) * 18}px` }} aria-current={i === current || undefined}
                         ref={i === current ? (el) => el?.scrollIntoView({ block: 'center' }) : undefined}
-                        onClick={() => { setPanel(undefined); setBack(undefined); setOriginal(undefined); void go({ chapter: t.chapter, blockId: t.blockId ?? '', offset: 0 }); }}>
+                        onClick={() => { setPanel(undefined); setBack(undefined); setOriginal(undefined); setFollow(false); void go({ chapter: t.chapter, blockId: t.blockId ?? '', offset: 0 }); }}>
                         {t.title}
                       </button>
                     </li>

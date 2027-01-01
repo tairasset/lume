@@ -1,0 +1,72 @@
+/* «Комната»: вечерний фиолетовый, свет лампы, кресло. */
+:root[data-look='room'] {
+  --bg: #33244d; --sink: #281b40; --raise: #4a3468; --edge: #745a92; --text: #fff1dc; --dim: #d3c0dd;
+  --accent: #ffc27a; --on-accent: #33204a; --gold: #cc4d22; --on-gold: #fff; --danger: #ffb09c; --bar: #4a3468;
+  --display: 'Alegreya Sans', system-ui, sans-serif; --ui: 'Alegreya Sans', system-ui, sans-serif;
+}
+[data-look='room'] body { font-size: 18px; }
+[data-look='room'] .btn { border-radius: 14px; font-weight: 700; font-size: 18px; }
+[data-look='room'] .home { max-width: none; }
+[data-look='room'] main[data-route='home'] { padding: 0 0 110px; }
+.room { position: relative; height: max(640px, calc(100vh - 78px)); background: #33244d; }
+.room-scene { position: absolute; inset: 0; overflow: hidden; }
+.scene-svg { display: block; }
+.scene-svg text { font-family: 'Alegreya Sans', sans-serif; pointer-events: none; }
+.spine, .lamp, .camp { cursor: pointer; outline: none; }
+.spine { transition: transform 0.25s; } .spine:hover, .spine[data-on] { transform: translateY(-9px); }
+:is(.spine, .lamp):focus-visible rect:first-of-type { stroke: #fff; stroke-width: 3; }
+.glow { pointer-events: none; transition: opacity 0.5s; }
+.on-table { position: absolute; left: 6.25%; bottom: 44px; width: min(660px, 62%); display: flex; gap: 24px; align-items: center; padding: 24px 28px; border-radius: 22px; background: #fff1dc; color: #3a2440; box-shadow: 0 20px 50px rgb(13 7 32 / 0.47); }
+.on-table .cover { flex: none; width: 124px; border-radius: 5px; box-shadow: 0 8px 18px rgb(43 20 68 / 0.33); }
+.on-table > div { min-width: 0; flex: 1; }
+.on-table h1 { font: 800 clamp(26px, 2.9vw, 37px)/1.05 var(--display); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.on-table .author { color: #70537a; margin: 4px 0 12px; }
+.on-table .left { color: #70537a; margin-top: 7px; opacity: 1; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.on-table .track { height: 7px; border-radius: 4px; background: #e9cfae; }
+.on-table .row { margin-top: 14px; }
+.on-table .btn.quiet { color: #3a2440; box-shadow: inset 0 0 0 2px #d9bc98; }
+[data-look='room'] .under { max-width: 1180px; margin: 0 auto; padding: 8px clamp(16px, 4vw, 40px) 0; }
+[data-look='room'] .section-head h2 { font-size: 34px; font-weight: 800; }
+[data-look='room'] { --wood: #8f5f56; --wood-dark: #6b4447; }
+[data-look='room'] .stand .cover { border-radius: 4px 4px 0 0; }
+[data-look='room'] .book .title { font-size: 20px; font-weight: 700; } [data-look='room'] .book .state, [data-look='room'] .book > .author { font-size: 16px; }
+[data-look='room'] .banner { min-height: 0; padding: 44px 0 10px; background: none !important; box-shadow: none; color: var(--text); }
+[data-look='room'] .banner h1 { font-size: 52px; font-weight: 800; }
+[data-look='room'] main:not([data-route='home']) { background: radial-gradient(circle at 88% 0, #c8764d66, transparent 480px) no-repeat; min-height: calc(100vh - 78px); padding-bottom: 120px; }
+[data-look='room'] .word-main h2 { font-size: 29px; font-weight: 800; }
+[data-look='room'] .notes li { background: #fff1dc; color: #3a2440; --dim: #70537a; --accent: #a53c17; border-radius: 18px; }
+[data-look='room'] .thought { font: 700 23px/1.3 var(--ui); }
+[data-look='room'] .set h2 { font-size: 30px; font-weight: 800; }
+[data-look='room'] .empty { font: 500 21px/1.5 var(--ui); }
+[data-look='room'] .review { background: radial-gradient(circle at 50% 30%, #ffc77d8c, #ff9e5e2e 34%, transparent 62%), #4a3468 !important; box-shadow: none; }
+[data-look='room'] .card { background: #fff1dc; color: #3a2440; --accent: #a53c17; --dim: #70537a; border-radius: 26px; box-shadow: 0 30px 70px rgb(13 7 32 / 0.5); }
+[data-look='room'] .card h2 { font-weight: 800; }
+[data-look='room'] :is(.dialog, .tcard) { border-radius: 22px; border: 0; }
+[data-look='room'] :is(.tcard-head h2, .panel h2) { font-size: 33px; font-weight: 800; }
+[data-look='room'] .btn.primary { background: var(--gold); color: #fff; }
+[data-look='room'] .toast { border-radius: 16px; background: #fff1dc; color: #3a2440; }
+:root[data-look='room'] .reader { --desk: radial-gradient(circle at 50% 0, #a8654f, #4a3468 46%, #2b1e43); }
+[data-look='room'] .sheet { border-radius: 10px; }
+[data-look='room'] .where b, [data-look='room'] .folios { font: 700 18px/1.2 var(--ui); }
+[data-look='room'] .reader { --dim: #e6d3df; }
+[data-look='room'] .peek { background: #4a3468; color: #fff1dc; border-radius: 16px; font-size: 19px; }
+[data-look='room'][data-page='dark'] .peek { background: #fff1dc; color: #3a2440; }
+
+@media (min-width: 761px) {
+  [data-look='room'] .rail { position: fixed; z-index: 15; inset: auto 0 0; height: 78px; justify-content: center; align-items: center; gap: 14px; padding: 0; background: #241a3b; }
+  [data-look='room'] .rail .logo { display: none; }
+  [data-look='room'] .rail :is(a, .look-btn) { font-size: 19px; padding: 0 18px; color: #cdbcdb; } [data-look='room'] .rail a[aria-current] { color: #ffc27a; font-weight: 700; }
+  [data-look='room'] .home-bar { display: block; position: absolute; z-index: 1; left: calc(6.25% + min(430px, 33vw)); top: 20px; }
+  [data-look='room'] .home-bar b { font: 800 34px/1 var(--display); } [data-look='room'] .home-bar .add-btn { display: none; }
+  [data-look='room'] .look-tray, [data-look='room'] .toast { bottom: 96px; }
+}
+@media (max-width: 760px) {
+  [data-look='room'] .rail { background: #241a3b; border: 0; } [data-look='room'] .rail a { font-size: 14px; } [data-look='room'] .rail a[aria-current] { color: #ffc27a; font-weight: 700; }
+  [data-look='room'] .rail .icon { display: block; }
+  .room { height: auto; padding: calc(10px + env(safe-area-inset-top)) 16px 18px; background: #4a3468; }
+  .room .home-bar { position: relative; z-index: 1; }
+  .room-scene { position: relative; inset: auto; height: 440px; margin: 0 -16px; }
+  .on-table { position: relative; left: 0; bottom: 0; width: auto; margin-top: -34px; padding: 18px; gap: 18px; align-items: flex-start; }
+  .on-table .cover { width: 92px; } .on-table .btn { width: 100%; }
+  .room::after { content: ''; position: absolute; z-index: 0; left: 0; right: 0; bottom: 0; height: 130px; background: #33244d; } .on-table { z-index: 1; }
+}

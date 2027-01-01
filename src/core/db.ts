@@ -2,6 +2,19 @@ import Dexie, { type Table } from 'dexie';
 import type { Asset, Book, Chapter, ImportedBook, Note, Progress, Word } from './model';
 
 interface Original { bookId: string; data: ArrayBuffer }
+/** Запись книги: один файл или несколько по порядку. Файл не раскодирован и никуда не отправляется. */
+export interface Track { bookId: string; index: number; name: string; file: Blob; seconds: number; hash: string; }
+/** Где в записи звучит каждое слово. Ключ — сам файл, поэтому разметка подходит к тому же файлу на другом устройстве. */
+export interface Sync {
+  bookId: string;
+  hash: string;
+  data: ArrayBuffer;
+  /** До какой секунды запись уже прослушана; Infinity — вся. */
+  until: number;
+  /** Услышанные слова, пока разбор не закончен: после перерыва он продолжается с того же места. */
+  heard?: { text: string; from: number; to: number }[];
+}
+export interface Listening { bookId: string; track: number; time: number; rate: number }
 interface Setting { key: string; value: unknown }
 
 class LumeDb extends Dexie {
@@ -13,6 +26,9 @@ class LumeDb extends Dexie {
   settings!: Table<Setting, string>;
   notes!: Table<Note, string>;
   words!: Table<Word, string>;
+  tracks!: Table<Track, [string, number]>;
+  syncs!: Table<Sync, [string, string]>;
+  listening!: Table<Listening, string>;
   translations!: Table<{ key: string; value: string }, string>;
 
   constructor() {
@@ -29,6 +45,11 @@ class LumeDb extends Dexie {
       notes: 'id, bookId, [bookId+chapter], createdAt',
       words: 'id, bookId, createdAt',
       translations: 'key',
+    });
+    this.version(3).stores({
+      tracks: '[bookId+index], bookId',
+      syncs: '[bookId+hash], bookId',
+      listening: 'bookId',
     });
   }
 }
@@ -49,13 +70,20 @@ export async function saveBook(b: ImportedBook): Promise<'added' | 'exists'> {
 }
 
 export async function deleteBook(id: string): Promise<void> {
-  await db.transaction('rw', [...content(), db.progress], async () => {
+  await db.transaction('rw', [...content(), db.progress, db.tracks, db.syncs, db.listening], async () => {
     await db.chapters.where('bookId').equals(id).delete();
     await db.assets.where('bookId').equals(id).delete();
     await db.originals.delete(id);
     await db.progress.delete(id);
+    await removeAudio(id);
+    await db.syncs.where('bookId').equals(id).delete();
     await db.books.delete(id);
   });
+}
+
+export async function removeAudio(bookId: string): Promise<void> {
+  await db.tracks.where('bookId').equals(bookId).delete();
+  await db.listening.delete(bookId);
 }
 
 export async function getSetting<T>(key: string): Promise<T | undefined> {
