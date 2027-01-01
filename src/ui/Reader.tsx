@@ -92,7 +92,9 @@ export function Reader({ bookId, at, appearance, onAppearance, onClose }: Props)
       setBook(b ?? null);
       if (!b) return;
       if (initial.current && p) setBack({ chapter: p.chapter, blockId: p.blockId, offset: p.offset });
-      await go(initial.current ?? p ?? { chapter: 0, blockId: '', offset: 0 });
+      // Книги комплекта начинаются с титула и выходных данных: первый раз открываем сразу текст.
+      const text = b.sample ? b.toc.find((t) => !/^(titlepage|imprint|dedication|epigraph|endnotes|colophon|uncopyright)$/i.test(t.title)) : undefined;
+      await go(initial.current ?? p ?? { chapter: text?.chapter ?? 0, blockId: text?.blockId ?? '', offset: 0 });
     })();
     return () => {
       map.forEach((u) => URL.revokeObjectURL(u));
