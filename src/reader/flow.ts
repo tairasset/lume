@@ -164,7 +164,13 @@ function charCenter(el: Element, offset: number, origin: number): number | undef
 /** Высота, на которой стоит символ с данным смещением. */
 export function yOf(flow: HTMLElement, el: Element, offset: number): number {
   const origin = flow.getBoundingClientRect().top;
-  return charCenter(el, offset, origin) ?? el.getBoundingClientRect().top - origin;
+  // Пробел на переносе строки не рисуется: его место там, где следующий видимый символ.
+  const length = el.textContent?.length ?? 0;
+  for (let i = offset; i < length; i++) {
+    const c = charCenter(el, i, origin);
+    if (c !== undefined) return c;
+  }
+  return el.getBoundingClientRect()[offset ? 'bottom' : 'top'] - origin;
 }
 
 /** Первый символ блока, стоящий не выше y: двоичный поиск, смещения растут вместе с высотой. */
@@ -180,6 +186,7 @@ export function offsetAt(flow: HTMLElement, el: Element, length: number, y: numb
     if (c === undefined || c >= y) hi = mid;
     else lo = probe + 1;
   }
+  while (lo < length && charCenter(el, lo, origin) === undefined) lo++;
   return lo >= length ? 0 : lo;
 }
 

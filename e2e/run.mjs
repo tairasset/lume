@@ -402,9 +402,10 @@ const tests = {
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${name}: экран шире телефона`);
         await page.getByTestId('continue').waitFor();
       }
+      await page.locator('.look-tray').getByLabel('Закрыть').click();
       await page.goto(`${server.url}#/settings`);
       await page.getByRole('button', { name: 'Сепия' }).click();
-      await page.getByRole('button', { name: /^Комната/ }).click();
+      await page.getByRole('button', { name: 'Комната', exact: true }).click();
       await page.waitForFunction(() => document.documentElement.dataset.look === 'room');
       assert((await state()).page === '#ead9b8', 'Своя страница потерялась');
       assert(!page.errors.length, page.errors.join());
@@ -445,7 +446,13 @@ const tests = {
     await page.getByText('К диктору').click();
     await page.waitForFunction((h) => { const e = document.querySelector('[data-testid=stage]'); return `${e.dataset.chapter}:${e.dataset.page}` === h; }, home);
     await voiced();
-    const at = await page.evaluate(() => { const r = [...CSS.highlights.get('lume-voice')][0].getClientRects()[0]; return [r.left + 30, r.top + r.height / 2]; });
+// В развороте глава стоит дважды: берём ту копию, где предложение видно.
+    const at = await page.evaluate(() => {
+      for (const range of CSS.highlights.get('lume-voice')) for (const r of range.getClientRects()) {
+        const on = document.elementFromPoint(r.left + 30, r.top + r.height / 2);
+        if (on && range.startContainer.parentElement.closest('.b').contains(on)) return [r.left + 30, r.top + r.height / 2];
+      }
+    });
     await page.mouse.click(...at);
     await page.getByTestId('tcard').waitFor();
     await page.getByLabel('Слушать', { exact: true }).last().waitFor();
@@ -494,6 +501,13 @@ const tests = {
     await openWalden(page);
     await tap(page, 'labor');
     await page.getByTestId('sentence-ru').filter({ hasText: /лесу/ }).waitFor({ timeout: 40_000 });
+    if (process.env.AUDIO) {
+      const { id } = (await readAll(page, 'books')).find((b) => b.fileName === 'money.epub');
+      await page.goto(`${page.url().split('#')[0]}#/listen/${id}`);
+      await ready(page);
+      await page.getByTestId('audio-input').setInputFiles([join(process.env.AUDIO, 'learn.mp3')]);
+      await page.getByText('Текст и голос идут вместе').waitFor({ timeout: 90_000 });
+    }
     await page.reload();
     await ready(page);
     assert(!page.errors.length, page.errors.join());

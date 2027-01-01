@@ -140,3 +140,13 @@ describe('резервная копия', () => {
     await expect(restoreBackup(epub())).rejects.toThrow('не резервная копия');
   });
 });
+
+describe('вид приложения', () => {
+  it('переводит прежний стиль в «Обложку», а выбранное читателем оставляет', async () => {
+    const { restoreAppearance } = await import('../src/core/appearance');
+    const old = (o: object) => restoreAppearance(o as Parameters<typeof restoreAppearance>[0]);
+    expect(old({ look: 'work', theme: 'white', font: 'atkinson', size: 24 })).toMatchObject({ look: 'cover', theme: 'cover', font: 'source', size: 24 });
+    expect(old({ look: 'work', theme: 'sepia', font: 'georgia' })).toMatchObject({ look: 'cover', theme: 'sepia', font: 'georgia' });
+    expect(old({ look: 'room', theme: 'sepia' })).toMatchObject({ look: 'room', theme: 'sepia' });
+  });
+});

@@ -113,6 +113,8 @@
 @media (max-width: 1000px) { .top-btn span { display: none; } }
 @media (max-width: 760px) {
   .reader { background: var(--page); }
+  /* На телефоне панели лежат на странице книги, поэтому берут её цвета. */
+  :root[data-page='light'] :is(.top, .player) { color-scheme: light; --accent: var(--page-accent); --on-accent: var(--page); } :root[data-page='dark'] :is(.top, .player) { color-scheme: dark; }
   .top, .bottom { color: var(--ink); --dim: color-mix(in oklab, var(--ink) 70%, var(--page)); }
   .bottom { gap: 14px; }
   .top { padding-inline: 4px; gap: 0; }

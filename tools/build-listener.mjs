@@ -14,9 +14,12 @@ const bundle = await rolldown({
   input: 'src/audio/worker.ts', platform: 'browser',
   resolve: { alias: { 'onnxruntime-web/wasm': join(process.cwd(), ort, 'ort.wasm.bundle.min.mjs') } },
 });
-const { output } = await bundle.generate({ format: 'esm', minify: true, codeSplitting: false });
+// Обычный скрипт, а не модуль: страница, открытая с диска, модульный поток не запускает.
+const { output } = await bundle.generate({ format: 'iife', minify: true, codeSplitting: false });
+const worker = output[0].code.replaceAll('import.meta.url', 'self.location.href');
+if (/import\.meta|^export /m.test(worker)) throw new Error('В потоке остался код модуля');
 const parts = {
-  worker: gzipSync(output[0].code, { level: 9 }),
+  worker: gzipSync(worker, { level: 9 }),
   wasm: gzipSync(readFileSync(ort + 'ort-wasm-simd-threaded.wasm'), { level: 9 }),
   model: gzipSync(readFileSync(join(src, 'model.int8.onnx')), { level: 9 }),
   tokens: gzipSync(readFileSync(join(src, 'tokens.txt'), 'utf8').trimEnd(), { level: 9 }),

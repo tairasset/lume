@@ -22,7 +22,7 @@ class Ear {
     return new Promise((ok, bad) => { this.waiting.set(id, { ok, bad }); this.worker.postMessage(message, transfer); });
   }
   static async open(parts: Map<string, Uint8Array>, url: string): Promise<Ear> {
-    const ear = new Ear(new Worker(url, { type: 'module' }));
+    const ear = new Ear(new Worker(url));
     await ear.ask(0, { wasm: parts.get('wasm')!.slice().buffer, model: parts.get('model')!.slice().buffer, tokens: new TextDecoder().decode(parts.get('tokens')) });
     return ear;
   }

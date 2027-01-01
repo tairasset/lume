@@ -1,7 +1,7 @@
 // node look.mjs <base> <out> looks views routes [hour]
 import { createRequire } from 'node:module';
 const { chromium } = createRequire('/')('playwright');
-import * as L from '/root/lume/e2e/lib.mjs';
+import * as L from '../../e2e/lib.mjs';
 const [base, out, looks, views, routes = 'home', hour = '20'] = process.argv.slice(2);
 const b = await chromium.launch();
 const V = { d: [{ width: 1440, height: 900 }], l: [{ width: 1280, height: 720 }], p: [L.PHONE, { hasTouch: true, isMobile: true }] };
