@@ -9,6 +9,7 @@ import { AppearancePanel } from './AppearancePanel';
 import { useLive } from './hooks';
 import { Icon } from './icons';
 import { NoteEditor } from './NoteEditor';
+import { Peek, type PeekAt } from './Peek';
 import { PdfPages } from './PdfPages';
 import { TranslateCard, type Pick } from './TranslateCard';
 
@@ -16,6 +17,8 @@ interface Props { bookId: string; at?: Anchor; appearance: Appearance; onAppeara
 type Target = Anchor | { chapter: number; end: true };
 
 const number = new Intl.NumberFormat('ru');
+/** Есть ли у устройства курсор: от этого зависит, что включает кнопка RU. */
+const CURSOR = matchMedia('(hover: hover)');
 const WIDE = matchMedia('(min-width: 1100px) and (min-height: 560px)');
 
 /** Подсветка без изменения разметки книги: CSS Custom Highlight API. */
@@ -99,7 +102,7 @@ export function Reader({ bookId, at, appearance, onAppearance, onClose }: Props)
     return () => {
       map.forEach((u) => URL.revokeObjectURL(u));
       map.clear();
-      ['lume-pick', 'lume-sentence', 'note-gold', 'note-green', 'note-rose', 'note-blue'].forEach((n) => paint(n, []));
+      ['lume-pick', 'lume-sentence', 'note-gold', 'note-green', 'note-rose', 'note-blue', 'lume-peek'].forEach((n) => paint(n, []));
     };
   }, [bookId, go]);
 
@@ -263,6 +266,70 @@ export function Reader({ bookId, at, appearance, onAppearance, onClose }: Props)
     return () => { clearTimeout(timer); document.removeEventListener('selectionchange', on); };
   }, [openSelection]);
 
+  const [peek, setPeek] = useState<PeekAt>();
+  const peekTimer = useRef(0);
+  /** Палец ведёт по строкам, перевод идёт следом. */
+  const gliding = useRef(false);
+  const english = /^en/i.test(book?.language ?? '');
+  const byTap = english && appearance.tapLine;
+  const hidePeek = useCallback(() => {
+    clearTimeout(peekTimer.current);
+    setPeek(undefined);
+  }, []);
+  const peekAt = useCallback((x: number, y: number, byFinger: boolean): boolean => {
+    const hit = hitAt(x, y);
+    const block = hit && shown?.chapter.blocks.find((b) => b.id === hit.blockId);
+    if (!hit || !block) return false;
+    const [from, to] = block.sentences.findLast(([s]) => s <= hit.offset) ?? [0, block.text.length];
+    const text = block.text.slice(from, to).trimEnd();
+    if (!/\p{L}/u.test(text)) return false;
+    const start = { blockId: block.id, offset: from };
+    const end = { blockId: block.id, offset: from + text.length };
+    const host = flows.current.find((f) => f.contains(document.elementFromPoint(x, y))) ?? flows.current[0]!;
+    const column = host.parentElement!.getBoundingClientRect();
+    const area = stage.current!.getBoundingClientRect();
+    const lines = Array.from(rangeOf(host, start, end)?.getClientRects() ?? []).filter((q) => q.width && q.bottom > Math.max(column.top, area.top) + 1 && q.top < Math.min(column.bottom, area.bottom) - 1);
+    if (!lines.length) return false;
+    const pad = innerWidth < 760 ? 8 : 18;
+    const left = Math.max(pad, column.left - pad);
+    const box = {
+      top: Math.min(...lines.map((q) => q.top)), bottom: Math.max(...lines.map((q) => q.bottom)),
+      left, width: Math.min(innerWidth - pad, column.right + pad) - left,
+    };
+    setPeek((p) => (p && p.start.blockId === start.blockId && p.start.offset === from && p.box.top === box.top && p.box.left === box.left ? p : { start, end, text, box, touch: byFinger }));
+    return true;
+  }, [shown]);
+  useEffect(hidePeek, [hidePeek, page, shown, pick, panel, editing, original, appearance.hover, appearance.tapLine]);
+  useEffect(() => () => clearTimeout(peekTimer.current), []);
+  useEffect(() => mark('lume-peek', peek?.start, peek?.end), [peek, mark]);
+
+  const onPointerMove = (e: PointerEvent) => {
+    const { clientX: x, clientY: y } = e;
+    if (e.pointerType !== 'mouse') {
+      const d = down.current;
+      if (gliding.current) peekAt(x, y, true);
+      else if (d && Math.hypot(x - d.x, y - d.y) > 10) clearTimeout(peekTimer.current);
+      return;
+    }
+    if (!appearance.hover || !english) return;
+    clearTimeout(peekTimer.current);
+    if (e.buttons || pick || panel || editing) return;
+    // Первый перевод ждёт, пока курсор остановится; дальше он следует за курсором почти сразу.
+    peekTimer.current = window.setTimeout(() => { if (!peekAt(x, y, false)) setPeek(undefined); }, peek ? 110 : 320);
+  };
+  const [hint, setHint] = useState(false);
+  useEffect(() => {
+    if (!hint) return;
+    const t = setTimeout(() => setHint(false), 6000);
+    return () => clearTimeout(t);
+  }, [hint]);
+  const toggleRu = () => {
+    if (CURSOR.matches) return onAppearance({ hover: !appearance.hover });
+    setHint(!appearance.tapLine);
+    onAppearance({ tapLine: !appearance.tapLine });
+  };
+  const ruOn = CURSOR.matches ? appearance.hover : appearance.tapLine;
+
   const closePick = useCallback(() => {
     setPick(undefined);
     getSelection()?.removeAllRanges();
@@ -289,7 +356,7 @@ export function Reader({ bookId, at, appearance, onAppearance, onClose }: Props)
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (editing) return;
-      if (e.key === 'Escape') return pick ? closePick() : panel ? setPanel(undefined) : onClose();
+      if (e.key === 'Escape') return peek ? hidePeek() : pick ? closePick() : panel ? setPanel(undefined) : onClose();
       if (panel || (e.target instanceof HTMLElement && e.target.closest('input,button,textarea') && e.key === ' ')) return;
       const step = ['ArrowRight', 'PageDown', ' '].includes(e.key) ? 1 : ['ArrowLeft', 'PageUp'].includes(e.key) ? -1 : 0;
       if (!step || e.ctrlKey || e.metaKey || e.altKey || (e.shiftKey && e.key !== ' ')) return;
@@ -298,12 +365,13 @@ export function Reader({ bookId, at, appearance, onAppearance, onClose }: Props)
     };
     addEventListener('keydown', on);
     return () => removeEventListener('keydown', on);
-  }, [turn, panel, pick, editing, closePick, onClose]);
+  }, [turn, panel, pick, peek, hidePeek, editing, closePick, onClose]);
 
   const scrollTimer = useRef(0);
   const onScroll = () => {
     if (mode !== 'scroll' || !layout || settling.current) return;
     if (pick) setPick(undefined);
+    hidePeek();
     clearTimeout(scrollTimer.current);
     scrollTimer.current = window.setTimeout(() => {
       const host = stage.current;
@@ -318,6 +386,12 @@ export function Reader({ bookId, at, appearance, onAppearance, onClose }: Props)
   const onPointerUp = (e: PointerEvent) => {
     const d = down.current;
     down.current = undefined;
+    if (e.pointerType !== 'mouse') clearTimeout(peekTimer.current);
+    if (gliding.current) {
+      gliding.current = false;
+      handled.current = true;
+      return;
+    }
     if (!d) return;
     const dx = e.clientX - d.x;
     if (e.pointerType === 'mouse') {
@@ -350,6 +424,14 @@ export function Reader({ bookId, at, appearance, onAppearance, onClose }: Props)
     const edge = touch.current && mode === 'pages' && (x < 0.14 || x > 0.86);
     const hit = edge ? undefined : hitAt(e.clientX, e.clientY);
     const block = hit && shown?.chapter.blocks.find((b) => b.id === hit.blockId);
+    if (touch.current && byTap && !edge) {
+      // Второе касание того же предложения открывает карточку слова.
+      const again = peek && hit?.blockId === peek.start.blockId && hit.offset >= peek.start.offset && hit.offset < peek.end.offset;
+      if (!again) {
+        if (peekAt(e.clientX, e.clientY, true)) return pick && closePick();
+        if (peek) return hidePeek();
+      }
+    }
     if (hit && block) {
       const order = (id: string) => shown!.chapter.blocks.findIndex((b) => b.id === id);
       const within = (n: Note) => {
@@ -439,11 +521,12 @@ export function Reader({ bookId, at, appearance, onAppearance, onClose }: Props)
   };
   const leftInChapter = layout ? Math.max(0, layout.pages.length - page - perTurn) : 0;
   return (
-    <div className={`reader ${mode}${spread ? ' spread' : ''}${original !== undefined ? ' original' : ''}`}>
+    <div className={`reader ${mode}${spread ? ' spread' : ''}${original !== undefined ? ' original' : ''}${byTap ? ' by-tap' : ''}`}>
       <header className="top">
         <button className="top-btn" onClick={onClose}><Icon name="back" /><span>Полка</span></button>
         <span className="where"><b>{book.title}</b><span>{chapter?.title}</span></span>
         {book.format === 'pdf' && <button className="top-btn" aria-pressed={original !== undefined} onClick={toggleOriginal}><Icon name="page" /><span>{original === undefined ? 'Как в PDF' : 'Читать'}</span></button>}
+        {english && original === undefined && <button className="top-btn ru" aria-label="Перевод предложений" title="Перевод предложений" aria-pressed={ruOn} onClick={toggleRu}><b>RU</b></button>}
         <button className="top-btn" aria-label="Оглавление" onClick={() => setPanel(panel === 'toc' ? undefined : 'toc')}><Icon name="list" /><span>Оглавление</span></button>
         <button className="top-btn" aria-label="Оформление" onClick={() => setPanel(panel === 'look' ? undefined : 'look')}><i className="aa">Аа</i><span>Оформление</span></button>
       </header>
@@ -455,7 +538,18 @@ export function Reader({ bookId, at, appearance, onAppearance, onClose }: Props)
             <div
               className="stage" ref={stage} data-testid="stage" data-page={page} data-pages={layout?.pages.length ?? 0} data-chapter={shown?.chapter.index} data-per={perTurn}
               onClick={onClick} onScroll={onScroll}
-              onPointerDown={(e) => { handled.current = false; touch.current = e.pointerType !== 'mouse'; down.current = { x: e.clientX, y: e.clientY }; }} onPointerUp={onPointerUp}
+              onPointerDown={(e) => {
+                const { clientX: x, clientY: y } = e;
+                handled.current = gliding.current = false;
+                touch.current = e.pointerType !== 'mouse';
+                down.current = { x, y };
+                clearTimeout(peekTimer.current);
+                if (!touch.current) hidePeek();
+                else if (byTap) peekTimer.current = window.setTimeout(() => { gliding.current = peekAt(x, y, true); }, 230);
+              }}
+              onPointerUp={onPointerUp} onPointerMove={onPointerMove}
+              onPointerCancel={() => { down.current = undefined; gliding.current = false; clearTimeout(peekTimer.current); }}
+              onPointerLeave={(e) => { if (e.pointerType === 'mouse') hidePeek(); }}
               onWheel={(e) => {
                 if (mode !== 'pages' || e.ctrlKey || Math.abs(e.deltaY) < 8 || e.timeStamp - wheelAt.current < 350) return;
                 wheelAt.current = e.timeStamp;
@@ -489,6 +583,8 @@ export function Reader({ bookId, at, appearance, onAppearance, onClose }: Props)
           </>}
       </footer>
 
+      {peek && <Peek key={`${peek.start.blockId}:${peek.start.offset}`} at={peek} />}
+      {hint && !peek && <p className="peek-hint" role="status">Коснитесь предложения, и появится перевод. Или удерживайте палец и ведите по строкам. Второе касание откроет слово.</p>}
       {pick && !editing && (
         <TranslateCard
           key={`${pick.start.blockId}:${pick.start.offset}-${pick.end.blockId}:${pick.end.offset}`} pick={pick} book={book} auto={appearance.autoWords}

@@ -32,7 +32,7 @@ async function loadPack(): Promise<Map<string, Uint8Array>> {
   try {
     await Promise.all(Array.from({ length: PARTS }, (_, i) => new Promise<void>((ok, bad) => {
       const s = document.createElement('script');
-      s.src = `./lume-data/translator-${i + 1}.js`;
+      s.src = FILES[i]!;
       s.onload = () => { s.remove(); ok(); };
       s.onerror = () => { s.remove(); bad(new TranslatorMissing('Нет папки lume-data')); };
       document.head.append(s);
@@ -90,6 +90,22 @@ let engine: Promise<Call> | undefined;
 export function prepareTranslator(): Promise<Call> {
   engine ??= start().catch((e: unknown) => { engine = undefined; throw e; });
   return engine;
+}
+
+const FILES = Array.from({ length: PARTS }, (_, i) => `./lume-data/translator-${i + 1}.js`);
+
+/** Лежит ли переводчик на устройстве. Файл Lume.html берёт его из соседней папки, там скачивать нечего. */
+export async function translatorStored(): Promise<boolean> {
+  if (__SINGLE__ || !('caches' in window)) return true;
+  const cache = await caches.open('lume-data');
+  return (await Promise.all(FILES.map((f) => cache.match(f)))).every(Boolean);
+}
+export async function downloadTranslator(): Promise<void> {
+  if (!(await translatorStored())) {
+    const cache = await caches.open('lume-data');
+    await Promise.all(FILES.map(async (f) => { if (!(await cache.match(f))) await cache.add(f); }));
+  }
+  await prepareTranslator();
 }
 
 /** texts — HTML: теги сохраняются, поэтому по тегу видно, какие русские слова отвечают выделенным английским. */

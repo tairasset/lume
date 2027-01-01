@@ -75,6 +75,15 @@ main > * { max-width: 1180px; margin-inline: auto; }
 .cover.plain span { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
 .cover.plain small { font: 400 12px/1.3 var(--ui); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
+.offline { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 20px; padding: 12px 14px 12px 22px; border-radius: 10px; background: var(--raise); }
+.looks { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.looks button { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; min-height: 128px; padding: 16px; border-radius: 8px; text-align: left; font-size: 14px; line-height: 1.3; }
+.looks [aria-pressed='true'] { outline: 3px solid var(--accent); outline-offset: 3px; }
+.look-work { background: #1f3fd0; color: #fff; }
+.look-work b { font: 800 46px/0.9 'Sofia Sans Extra Condensed Variable', sans-serif; color: #ffc83a; }
+.look-classic { background: #10211b; color: #f3ead7; }
+.look-classic b { font: 700 34px/1 'Cormorant', serif; color: #e8b75e; }
+
 .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; }
 .scene { position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: flex-end; min-height: 210px; padding: 24px; border-radius: 14px; overflow: hidden; background-size: cover; background-position: center 30%; color: #fbf4e4; text-decoration: none; }
 .scene::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(rgb(8 18 14 / 0.12), rgb(8 18 14 / 0.9) 78%); }
@@ -125,7 +134,7 @@ select, .field input { min-height: 44px; max-width: 100%; padding: 0 12px; borde
 .notes { list-style: none; columns: 2 340px; column-gap: 20px; margin-top: 20px; }
 .notes li { break-inside: avoid; margin-bottom: 20px; padding: 24px; background: var(--raise); border-radius: 4px 14px 4px 4px; }
 .thought { font: 600 24px/1.3 var(--display); white-space: pre-line; margin-bottom: 14px; overflow-wrap: anywhere; }
-blockquote { font-family: var(--serif); line-height: 1.75; white-space: pre-line; overflow-wrap: anywhere; }
+:is(.notes, .dialog) blockquote { font-family: var(--serif); line-height: 1.75; white-space: pre-line; overflow-wrap: anywhere; }
 .ink-gold, .ink-green, .ink-rose, .ink-blue { box-decoration-break: clone; -webkit-box-decoration-break: clone; padding: 2px 4px; margin-left: -4px; border-radius: 2px; }
 .ink-gold { background: rgb(235 184 76 / 0.3); } .ink-green { background: rgb(92 168 124 / 0.34); } .ink-rose { background: rgb(216 112 122 / 0.32); } .ink-blue { background: rgb(94 146 200 / 0.34); }
 .notes footer { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 16px; font-size: 14px; color: var(--dim); }

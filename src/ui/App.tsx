@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DEFAULT_APPEARANCE, palette, type Appearance } from '../core/appearance';
+import { DEFAULT_APPEARANCE, palette, restoreAppearance, type Appearance } from '../core/appearance';
 import { getSetting, saveBook, setSetting } from '../core/db';
 import { importFile } from '../core/import';
 import { dueWords } from '../core/knowledge';
 import { ImportError, type Anchor } from '../core/model';
 import { addSamples } from '../core/samples';
-import art from '../assets/art-mill.jpg';
+import mill from '../assets/art-mill.jpg';
+import bridge from '../assets/art-bridge.jpg';
 import { useLive } from './hooks';
 import { Icon, type IconName } from './icons';
 import { Library } from './Library';
@@ -55,7 +56,7 @@ export function App() {
 
   const reload = useCallback(() => {
     getSetting<Partial<Appearance>>('appearance')
-      .then((saved) => setAppearance({ ...DEFAULT_APPEARANCE, ...saved }))
+      .then((saved) => setAppearance(restoreAppearance(saved)))
       .catch(() => setFailed(true));
   }, []);
   useEffect(() => {
@@ -145,8 +146,9 @@ export function App() {
     root.style.setProperty('--ink', colors.ink);
     root.dataset.page = colors.dark ? 'dark' : 'light';
     root.dataset.app = evening ? 'evening' : 'morning';
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', route.name === 'book' && innerWidth < 760 ? colors.bg : evening ? '#10211b' : '#dce6d6');
-  }, [colors.bg, colors.ink, colors.dark, evening, route.name]);
+    root.dataset.look = look.look;
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', route.name === 'book' && innerWidth < 760 ? colors.bg : look.look === 'work' ? (evening ? '#0e1630' : '#e7ecf3') : evening ? '#10211b' : '#dfe7d8');
+  }, [colors.bg, colors.ink, colors.dark, evening, look.look, route.name]);
 
   if (failed) return <p className="fatal">Браузер не даёт сохранить данные. Откройте Lume в обычном окне, не в приватном.</p>;
   if (!appearance) return null;
@@ -180,10 +182,10 @@ export function App() {
             <Icon name={icon} /><span>{label}</span>{name === 'review' && due > 0 && <b className="badge">{due}</b>}
           </a>
         ))}
-        <img className="rail-art" src={art} alt="" />
+        <img className="rail-art" src={look.look === 'work' ? bridge : mill} alt="" />
       </nav>
       <main>
-        {route.name === 'home' && <Library onFiles={(f) => void addBooks(f)} due={due} />}
+        {route.name === 'home' && <Library onFiles={(f) => void addBooks(f)} due={due} look={look.look} />}
         {route.name === 'words' && <Words due={due} />}
         {route.name === 'notes' && <Notes />}
         {route.name === 'review' && <Review />}

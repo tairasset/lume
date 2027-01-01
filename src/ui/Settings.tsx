@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import art from '../assets/art-rome.jpg';
 import { AiError, getAi, isReady, listModels, PROVIDERS, setAi, type AiConfig, type Provider } from '../core/ai';
-import { FONTS, palette, type Appearance } from '../core/appearance';
+import { FONTS, palette, withLook, type Appearance } from '../core/appearance';
 import { exportBackup, restoreBackup } from '../core/backup';
 import { download } from '../core/knowledge';
 import { ImportError } from '../core/model';
 import { fastRanges } from '../core/text';
-import { prepareTranslator, TranslatorMissing } from '../translate/engine';
+import { downloadTranslator, TranslatorMissing } from '../translate/engine';
 import { AppearancePanel, Choice, Toggle } from './AppearancePanel';
 import type { Notice } from './App';
 import { plural } from './hooks';
@@ -81,7 +81,7 @@ export function Settings({ value, onChange, onRestored, onNotice }: Props) {
   useEffect(() => { void navigator.storage?.estimate?.().then((e) => setSpace(`${Math.round((e.usage ?? 0) / 1048576)} МБ`)); }, []);
   const test = async () => {
     setTranslator('busy');
-    try { await prepareTranslator(); setTranslator('ready'); } catch (e) { setTranslator(e instanceof TranslatorMissing ? 'missing' : 'error'); }
+    try { await downloadTranslator(); setTranslator('ready'); } catch (e) { setTranslator(e instanceof TranslatorMissing ? 'missing' : 'error'); }
   };
   const fail = (e: unknown) => { console.error(e); onNotice({ error: true, text: e instanceof ImportError ? e.message : 'Не получилось. Попробуйте ещё раз.' }); };
   const backup = async () => {
@@ -107,7 +107,11 @@ export function Settings({ value, onChange, onRestored, onNotice }: Props) {
         <div>
           <section className="set">
             <h2>Облик приложения</h2>
-            <Choice label="Облик приложения" value={value.app} options={[['evening', 'Вечер'], ['morning', 'Утро'], ['auto', 'Как в системе']]} onChange={(app) => onChange({ app })} />
+            <div className="looks" role="group" aria-label="Стиль">
+              <button className="look-work" aria-pressed={value.look === 'work'} onClick={() => onChange(withLook(value, 'work'))}><b>Дело</b><span>Бизнес, саморазвитие, нон‑фикшн</span></button>
+              <button className="look-classic" aria-pressed={value.look === 'classic'} onClick={() => onChange(withLook(value, 'classic'))}><b>Классика</b><span>Романы, философия, мемуары</span></button>
+            </div>
+            <Choice label="Свет" value={value.app} options={[['morning', 'Светлый'], ['evening', 'Тёмный'], ['auto', 'Как в системе']]} onChange={(app) => onChange({ app })} />
           </section>
           <section className="set">
             <h2>Страница книги</h2>
@@ -119,10 +123,12 @@ export function Settings({ value, onChange, onRestored, onNotice }: Props) {
           <section className="set">
             <h2>Перевод</h2>
             <p>Английский на русский, без интернета. Текст книги не покидает устройство.</p>
+            <Toggle label="Показывать перевод предложения под курсором" on={value.hover} onChange={(hover) => onChange({ hover })} />
+            <p className="hint">На телефоне наведения нет: в книге нажмите RU вверху, затем касайтесь предложений или удерживайте палец и ведите по строкам.</p>
             <Toggle label="Сразу сохранять слова в словарь" on={value.autoWords} onChange={(autoWords) => onChange({ autoWords })} />
-            <button className="btn quiet" disabled={translator === 'busy'} onClick={() => void test()}>{translator === 'busy' ? 'Загружаю…' : 'Проверить переводчик'}</button>
+            <button className="btn quiet" disabled={translator === 'busy'} onClick={() => void test()}>{translator === 'busy' ? 'Загружаю…' : 'Скачать для чтения без интернета'}</button>
             <p role="status" className={translator === 'ready' ? 'ok' : 'error'}>
-              {translator === 'ready' ? 'Переводчик готов к работе.' : translator === 'missing' ? 'Нет папки lume-data. Положите её рядом с файлом Lume.html.' : translator === 'error' ? 'Переводчик не запустился в этом браузере.' : ''}
+              {translator === 'ready' ? 'Переводчик на устройстве и работает без интернета.' : translator === 'missing' ? 'Нет папки lume-data. Положите её рядом с файлом Lume.html.' : translator === 'error' ? 'Переводчик не запустился в этом браузере.' : ''}
             </p>
           </section>
           <Ai />
@@ -137,7 +143,7 @@ export function Settings({ value, onChange, onRestored, onNotice }: Props) {
           </section>
           <section className="set about">
             <h2>Из чего сделано</h2>
-            <p>Книги комплекта: Standard Ebooks, общественное достояние. Картины: Иван Шишкин, Томас Икинс, Дэвид Мартин, Лоуренс Альма-Тадема. Словарь: В. К. Мюллер, 7-е издание (GPL). Переводчик: Mozilla Firefox Translations и Bergamot (MPL).</p>
+            <p>Книги комплекта: Standard Ebooks, общественное достояние. Картины: Иван Шишкин, Томас Икинс, Дэвид Мартин, Джозеф Стелла, Лоуренс Альма-Тадема. Словарь: В. К. Мюллер, 7-е издание (GPL). Переводчик: Mozilla Firefox Translations и Bergamot (MPL).</p>
           </section>
         </div>
       </div>

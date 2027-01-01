@@ -7,8 +7,10 @@ import '@fontsource/atkinson-hyperlegible/700.css';
 import '@fontsource/cormorant/600.css';
 import '@fontsource/cormorant/600-italic.css';
 import '@fontsource/cormorant/700.css';
+import '@fontsource-variable/sofia-sans-extra-condensed';
 import './ui/styles.css';
 import './ui/reader.css';
+import './ui/work.css';
 import { createRoot } from 'react-dom/client';
 import { App } from './ui/App';
 

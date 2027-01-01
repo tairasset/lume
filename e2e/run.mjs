@@ -158,8 +158,9 @@ const tests = {
     const page = await fresh();
     const id = await alone(page, books[0]);
     await page.addStyleTag({ content: '.pages .window { max-height: 600px }' });
-    const seen = await walk(page, 6);
-    assert(seen.text !== (await canonical(page, id, 6)), 'Проверка не заметила обрезанный текст');
+    const limit = Math.min(6, (await chaptersOf(page, id)).length);
+    const seen = await walk(page, limit);
+    assert(seen.text !== (await canonical(page, id, limit)), 'Проверка не заметила обрезанный текст');
   },
   async 'место чтения не сдвигается при смене оформления и перезапуске'() {
     const page = await fresh();
@@ -315,6 +316,93 @@ const tests = {
     assert((await visible(other)).includes('neighbor'), 'Переход к месту цитаты не сработал');
     assert(!page.errors.length && !other.errors.length, page.errors.concat(other.errors).join());
   },
+  async 'наведение: перевод предложения под курсором, без сети тоже'() {
+    const page = await fresh(DESKTOP);
+    await page.goto(server.url);
+    await shelfReady(page);
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.locator('.offline button').click();
+    await page.locator('.offline').waitFor({ state: 'detached', timeout: 50_000 });
+    await page.context().setOffline(true);
+    await page.reload();
+    await openWalden(page);
+    const peek = page.getByTestId('peek');
+    const russian = (root) => peek.filter({ hasText: root }).waitFor({ timeout: 30_000 });
+    const a = await wordAt(page, 'labor');
+    await page.mouse.move(a.x, a.y);
+    await russian(/труд/);
+    const box = await peek.boundingBox();
+    assert(a.y < box.y || a.y > box.y + box.height, 'Перевод закрыл предложение');
+    assert(await page.evaluate(() => CSS.highlights.get('lume-peek')?.size > 0), 'Предложение не подсвечено');
+    const b = await wordAt(page, 'sojourner');
+    await page.mouse.move(b.x, b.y);
+    await peek.filter({ hasText: /цивилиз/ }).waitFor({ timeout: 20_000 });
+    await page.mouse.click(b.x, b.y);
+    await page.getByTestId('tcard').waitFor();
+    assert(!(await peek.count()), 'Подсказка осталась под карточкой');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(500);
+    assert(!(await peek.count()), 'Подсказка пережила перелистывание');
+    await page.getByLabel('Перевод предложений').click();
+    await page.mouse.move(600, 300); await page.mouse.move(620, 330);
+    await page.waitForTimeout(800);
+    assert(!(await peek.count()), 'RU выключен, а перевод показан');
+    assert(!page.errors.length, page.errors.join());
+  },
+  async 'телефон: касание и ведение пальцем показывают перевод'() {
+    const page = await fresh(PHONE, { hasTouch: true, isMobile: true });
+    await page.goto(server.url);
+    await shelfReady(page);
+    await openWalden(page);
+    const peek = page.getByTestId('peek');
+    await page.getByLabel('Перевод предложений').tap();
+    await page.locator('.peek-hint').waitFor();
+    const a = await wordAt(page, 'labor');
+    await page.touchscreen.tap(a.x, a.y);
+    await peek.filter({ hasText: /труд/ }).waitFor({ timeout: 40_000 });
+    await page.touchscreen.tap(a.x, a.y);
+    await page.getByTestId('tcard').waitFor();
+    await page.getByLabel('Закрыть перевод').tap();
+    // Удержание, затем движение на следующее предложение.
+    const b = await wordAt(page, 'sojourner');
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, at) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [{ x: at.x, y: at.y }] : [] });
+    await touch('touchStart', a);
+    await peek.filter({ hasText: /труд/ }).waitFor({ timeout: 5000 });
+    for (let i = 1; i <= 6; i++) await touch('touchMove', { x: a.x + (b.x - a.x) * i / 6, y: a.y + (b.y - a.y) * i / 6 });
+    await peek.filter({ hasText: /цивилиз/ }).waitFor({ timeout: 20_000 });
+    const at = () => page.getByTestId('stage').getAttribute('data-page');
+    const before = await at();
+    await touch('touchEnd');
+    await page.waitForTimeout(200);
+    assert((await at()) === before, 'Ведение пальцем перелистнуло страницу');
+    // Быстрый свайп по-прежнему листает.
+    await touch('touchStart', { x: 320, y: 500 });
+    await touch('touchMove', { x: 200, y: 500 });
+    await touch('touchMove', { x: 90, y: 500 });
+    await touch('touchEnd');
+    await page.waitForTimeout(400);
+    assert((await at()) !== before && !(await peek.count()), 'Свайп не перелистнул');
+    assert(!page.errors.length, page.errors.join());
+  },
+  async 'стиль: «Дело» и «Классика» меняются целиком, своё сохраняется'() {
+    const page = await fresh(DESKTOP);
+    await page.goto(server.url);
+    await shelfReady(page);
+    const state = () => page.evaluate(() => ({ ...document.documentElement.dataset, page: document.documentElement.style.getPropertyValue('--page') }));
+    await page.locator('.bars button').nth(3).click();
+    await ready(page);
+    assert(Number(await page.getByTestId('stage').getAttribute('data-chapter')) > 0, 'Карта открыла не ту главу');
+    await page.goto(`${server.url}#/settings`);
+    await page.getByRole('button', { name: /^Классика/ }).click();
+    let s = await state();
+    assert(s.look === 'classic' && s.app === 'evening' && s.page === '#f6efe2', JSON.stringify(s));
+    await page.getByRole('button', { name: 'Сепия' }).click();
+    await page.getByRole('button', { name: /^Дело/ }).click();
+    s = await state();
+    assert(s.look === 'work' && s.app === 'morning' && s.page === '#ead9b8', JSON.stringify(s));
+  },
   async 'книгу можно перетащить в окно'() {
     const page = await fresh(DESKTOP);
     await page.goto(server.url);
@@ -327,7 +415,7 @@ const tests = {
     await ready(page);
     assert((await visible(page)).includes('quietmorning'), 'Книга не открылась');
     await page.goto(`${server.url}#/`);
-    await page.waitForFunction(() => document.querySelectorAll('.book').length === 6);
+    await page.waitForFunction(() => document.querySelectorAll('.book').length === 8);
   },
   async 'резервная копия переносит место чтения на другое устройство'() {
     const a = await fresh();

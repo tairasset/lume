@@ -15,9 +15,9 @@ export const PROVIDERS: Record<Provider, { label: string; base: string; model: s
     note: 'Есть бесплатный уровень с дневным лимитом. Больше всего запросов обычно у моделей Flash-Lite, их Lume и выбирает. Google использует присланный на нём текст, чтобы улучшать свои продукты.',
   },
   openai: {
-    label: 'ChatGPT (OpenAI)', base: 'https://api.openai.com/v1', model: '',
+    label: 'ChatGPT (OpenAI)', base: 'https://api.openai.com/v1', model: 'gpt-6-luna',
     keys: 'https://platform.openai.com/api-keys',
-    note: 'Бесплатные токены за обмен данными дают не всем: проверьте раздел Data controls → Sharing в своём аккаунте. Нужен положительный баланс, а запрос сверх дневной нормы оплачивается целиком.',
+    note: 'Работает по предоплате: сначала пополните баланс в аккаунте OpenAI. Lume выбирает gpt-6-luna, самую дешёвую текстовую модель. Подписка ChatGPT Plus сюда не входит, это отдельный счёт.',
   },
 };
 

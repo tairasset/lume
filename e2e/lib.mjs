@@ -60,8 +60,8 @@ export async function addBook(page, path) {
   await page.getByTestId('book-input').setInputFiles(path);
   await ready(page);
 }
-/** Ждёт, пока четыре книги комплекта встанут на полку. */
-export const shelfReady = (page) => page.waitForFunction(() => document.querySelectorAll('.book').length >= 5, undefined, { timeout: 40_000 });
+/** Ждёт, пока книги комплекта встанут на полку. */
+export const shelfReady = (page) => page.waitForFunction(() => document.querySelectorAll('.book').length >= 7, undefined, { timeout: 40_000 });
 export const ready = (page) => page.waitForFunction(() => Number(document.querySelector('[data-testid=stage]')?.dataset.pages) > 0);
 
 export const setAppearance = async (page, patch) => {

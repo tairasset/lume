@@ -1,6 +1,8 @@
 export type ThemeName = 'white' | 'paper' | 'sepia' | 'mint' | 'dark' | 'forest' | 'amoled' | 'custom';
 export type FontName = 'literata' | 'georgia' | 'atkinson' | 'system';
 
+export type LookName = 'work' | 'classic';
+
 export interface Appearance {
   mode: 'pages' | 'scroll';
   fast: boolean;
@@ -17,6 +19,12 @@ export interface Appearance {
   autoDark: boolean;
   customBg: string;
   customInk: string;
+  /** Стиль приложения: «Дело» под нон-фикшн или «Классика» под художественное. */
+  look: LookName;
+  /** Перевод предложения под курсором мыши. */
+  hover: boolean;
+  /** То же на телефоне: касание показывает перевод предложения, а не слова. */
+  tapLine: boolean;
   /** Облик самого приложения, отдельно от страницы книги. */
   app: 'evening' | 'morning' | 'auto';
   /** Две страницы рядом на широком экране. */
@@ -26,10 +34,28 @@ export interface Appearance {
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
-  mode: 'pages', fast: false, strength: 0.4, font: 'literata', size: 20, weight: 400, line: 1.55,
-  margin: 6, justify: false, theme: 'paper', autoDark: false, customBg: '#e9eef0', customInk: '#1d2a30',
-  app: 'evening', spread: true, autoWords: false,
+  look: 'work', hover: true, tapLine: false,
+  mode: 'pages', fast: false, strength: 0.4, font: 'atkinson', size: 20, weight: 400, line: 1.55,
+  margin: 6, justify: false, theme: 'white', autoDark: false, customBg: '#e9eef0', customInk: '#1d2a30',
+  app: 'morning', spread: true, autoWords: false,
 };
+
+/** Страница, шрифт и свет, с которыми стиль задуман. */
+const LOOKS: Record<LookName, Pick<Appearance, 'theme' | 'font' | 'app'>> = {
+  work: { theme: 'white', font: 'atkinson', app: 'morning' },
+  classic: { theme: 'paper', font: 'literata', app: 'evening' },
+};
+/** Меняет стиль целиком, но то, что читатель настроил сам, не трогает. */
+export function withLook(a: Appearance, look: LookName): Appearance {
+  const from = LOOKS[a.look];
+  const to = LOOKS[look];
+  return { ...a, look, theme: a.theme === from.theme ? to.theme : a.theme, font: a.font === from.font ? to.font : a.font, app: a.app === from.app ? to.app : a.app };
+}
+/** До версии 0.3 был один стиль, «Классика»: такие настройки переводим на новый. */
+export function restoreAppearance(saved?: Partial<Appearance>): Appearance {
+  if (!saved || saved.look) return { ...DEFAULT_APPEARANCE, ...saved };
+  return withLook({ ...DEFAULT_APPEARANCE, ...LOOKS.classic, ...saved, look: 'classic' }, 'work');
+}
 
 export const FONTS: Record<FontName, { label: string; css: string; load: string[] }> = {
   literata: { label: 'Literata', css: "'Literata Variable', Georgia, serif", load: ['Literata Variable'] },

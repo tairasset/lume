@@ -1,15 +1,19 @@
 import franklin from '../assets/franklin.epub?url';
+import money from '../assets/money.epub?url';
 import meditations from '../assets/meditations.epub?url';
 import sherlock from '../assets/sherlock.epub?url';
 import walden from '../assets/walden.epub?url';
+import war from '../assets/war.epub?url';
 import { getSetting, saveBook, setSetting } from './db';
 import { importEpub } from './epub';
 
 // Общественное достояние, издания Standard Ebooks (CC0).
-const SAMPLES: [string, string][] = [['walden', walden], ['meditations', meditations], ['franklin', franklin], ['sherlock', sherlock]];
+const SAMPLES: [string, string][] = [
+  ['money', money], ['franklin', franklin], ['war', war], ['meditations', meditations], ['walden', walden], ['sherlock', sherlock],
+];
 
 let running: Promise<void> | undefined;
-/** При первом запуске ставит на полку четыре книги. Удалённые больше не возвращаются. */
+/** При первом запуске ставит на полку книги комплекта. Удалённые больше не возвращаются. */
 export function addSamples(onEach: () => void): Promise<void> {
   running ??= (async () => {
     const done = new Set(await getSetting<string[]>('samples'));
