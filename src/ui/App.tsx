@@ -6,6 +6,7 @@ import { db, getSetting, saveBook, setSetting } from '../core/db';
 import { importFile } from '../core/import';
 import { dueWords } from '../core/knowledge';
 import { SoundError } from '../audio/decode';
+import { forgetVoice, resumeVoice } from '../voice/narrate';
 import { addRecording, isAudio, syncBook } from '../audio/sync';
 import { ImportError, type Anchor } from '../core/model';
 import { addSamples } from '../core/samples';
@@ -70,7 +71,7 @@ export function App() {
   }, []);
   useEffect(() => {
     reload();
-    void addSamples(() => undefined).catch((e: unknown) => console.error(e));
+    void addSamples(() => undefined).catch((e: unknown) => console.error(e)).then(resumeVoice);
   }, [reload]);
 
   useEffect(() => {
@@ -93,6 +94,7 @@ export function App() {
     setHomeless(undefined);
     setNotice({ busy: true, text: 'Открываю запись…' });
     try {
+      await forgetVoice(bookId);
       await addRecording(bookId, files);
       void navigator.storage?.persist?.();
       void syncBook(bookId);

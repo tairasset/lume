@@ -502,6 +502,70 @@ const tests = {
       assert(!page.errors.length, page.errors.join());
     }
   },
+  async 'голос на устройстве: читает с открытой страницы, подсвечивает, готовит вперёд'() {
+    const page = await fresh(DESKTOP);
+    await page.goto(server.url);
+    await shelfReady(page);
+    await addBook(page, { name: 'Voice.txt', mimeType: 'text/plain', buffer: Buffer.from('A quiet start\n\nA good captain studies the weather before he leaves the harbour. He checks the ropes and counts the barrels. In 1850, Mr. Brown paid $2.50 for a book.\n\nThe next morning he read it again, slowly, and wrote one line in the margin.') });
+    await ready(page);
+    await page.getByLabel('Слушать', { exact: true }).first().click();
+    await page.getByRole('button', { name: 'Пусть читает Lume' }).click();
+    await page.getByLabel('Образец: женский голос').waitFor();
+    await page.locator('.voice-row', { hasText: 'Мужской' }).first().getByRole('button', { name: 'Выбрать' }).click();
+    await page.getByTestId('player').waitFor();
+    const seen = new Set();
+    await page.exposeFunction('saw', (w) => seen.add(w));
+    await page.evaluate(() => setInterval(() => { const r = [...(CSS.highlights.get('lume-voiced') ?? [])][0]; if (r) window.saw(r.toString()); }, 40));
+    await page.waitForFunction(() => CSS.highlights.get('lume-voiced')?.size > 0, null, { timeout: 120_000 });
+    for (let i = 0; i < 100 && !seen.has('harbour'); i++) await page.waitForTimeout(100);
+    await page.getByLabel('Место в записи').fill('8');
+    await page.waitForTimeout(3500);
+    for (const w of ['captain', 'weather', 'harbour']) assert(seen.has(w), `Не подсветилось слово ${w}: ${[...seen]}`);
+    await page.getByLabel('Запись', { exact: true }).click();
+    await page.getByText('Озвучено до конца книги.').waitFor({ timeout: 60_000 });
+    await page.getByRole('button', { name: 'Убрать голос' }).click();
+    await page.getByRole('button', { name: 'Точно убрать озвученное' }).click();
+    await page.getByRole('button', { name: 'Пусть читает Lume' }).waitFor();
+    assert(!(await readAll(page, 'tracks')).length, 'Озвученное осталось');
+    assert(!page.errors.length, page.errors.join());
+  },
+  async 'голос Gemini: озвучивает частями, останавливается на лимите и продолжает после него'() {
+    if (!process.env.AUDIO) return console.log('   пропущено: нужна папка AUDIO');
+    const page = await fresh(DESKTOP);
+    const wav = (await readFile(join(process.env.AUDIO, 'debt.wav'))).toString('base64');
+    const asked = [];
+    let limit = false;
+    await connectAi(page, server.url);
+    await page.route('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent', (r) => {
+      const headers = { 'access-control-allow-origin': '*' };
+      const body = r.request().postDataJSON();
+      asked.push(body.contents[0].parts[0].text);
+      if (limit) return r.fulfill({ status: 429, headers, json: { error: { code: 429, status: 'RESOURCE_EXHAUSTED', details: [{ '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] }] } } });
+      limit = true;
+      return r.fulfill({ headers, json: { candidates: [{ content: { parts: [{ inlineData: { mimeType: 'audio/wav', data: wav } }] } }] } });
+    });
+    await page.goto(server.url);
+    await shelfReady(page);
+    const first = 'Young men starting in life should avoid running into debt. There is scarcely anything that drags a person down like debt. It is a slavish position to get in, yet we find many a young man, hardly out of his teens, running in debt. He meets a chum and says, “Look at this: I have got trusted for a new suit of clothes.” He seems to look upon the clothes as so much given to him.';
+    const more = Array.from({ length: 60 }, (_, i) => `Paragraph ${i} keeps the book going with a few plain words about work, money and time, so that one request cannot hold all of it.`);
+    await addBook(page, { name: 'Debt.txt', mimeType: 'text/plain', buffer: Buffer.from(['Chapter 1', first, 'Chapter 2', ...more].join('\n\n')) });
+    await page.getByLabel('Слушать', { exact: true }).first().click();
+    await page.getByRole('button', { name: 'Пусть читает Lume' }).click();
+    await page.locator('.voice-row', { hasText: 'тёплый' }).getByRole('button', { name: 'Выбрать' }).click();
+    await page.waitForFunction(() => CSS.highlights.get('lume-voiced')?.size > 0, null, { timeout: 90_000 });
+    await page.getByText(/Бесплатный лимит Gemini на сегодня закончился\. Продолжу (завтра )?после \d\d:\d\d/).waitFor();
+    assert(asked[0].includes(first) && asked[0].length < 4700 && asked.length === 2, `Запросов ${asked.length}, длина ${asked[0].length}`);
+    const made = (await readAll(page, 'tracks')).length;
+    assert(made >= 1, 'Озвученное не сохранилось');
+    limit = false;
+    await page.goto(`${server.url}#/`);
+    await page.reload();
+    await shelfReady(page);
+    await page.waitForTimeout(500);
+    for (let i = 0; i < 60 && asked.length < 3; i++) await page.waitForTimeout(200);
+    assert(asked[2] === asked[1], 'После перезапуска Lume не продолжила с того же места');
+    assert(!page.errors.length, page.errors.join());
+  },
   async 'книгу можно перетащить в окно'() {
     const page = await fresh(DESKTOP);
     await page.goto(server.url);

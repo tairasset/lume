@@ -67,7 +67,7 @@ function Ai() {
         {c.key && <button className="btn quiet" onClick={() => { void setAi(undefined); setModels(undefined); setC({ provider: c.provider, key: '', model: p.model }); setState({ text: 'Ключ удалён.' }); }}>Удалить ключ</button>}
       </div>
       {state.text && <p className={state.error ? 'error' : 'ok'} role="status">{state.text}</p>}
-      <p className="warn">Сервису уходят выделенная фраза и её абзац либо текст заметки. На бесплатных условиях их могут использовать для обучения, поэтому не отправляйте личное.</p>
+      <p className="warn">Сервису уходят выделенная фраза и её абзац либо текст заметки. Если выбрать для книги голос Gemini, частями уйдёт и её текст. На бесплатных условиях их могут использовать для обучения, поэтому не отправляйте личное.</p>
     </section>
   );
 }
@@ -140,7 +140,7 @@ export function Settings({ value, onLook, onChange, onRestored, onNotice }: Prop
           </section>
           <section className="set about">
             <h2>Из чего сделано</h2>
-            <p>Книги комплекта: Standard Ebooks, общественное достояние. Картины: Иван Шишкин, Томас Икинс, Дэвид Мартин, Джозеф Стелла, Лоуренс Альма-Тадема. Словарь: В. К. Мюллер, 7-е издание (GPL). Переводчик: Mozilla Firefox Translations и Bergamot (MPL). Распознавание речи: NVIDIA NeMo Conformer-CTC Small (CC BY 4.0) и ONNX Runtime (MIT). Записи: LibriVox, общественное достояние.</p>
+            <p>Книги комплекта: Standard Ebooks, общественное достояние. Картины: Иван Шишкин, Томас Икинс, Дэвид Мартин, Джозеф Стелла, Лоуренс Альма-Тадема. Словарь: В. К. Мюллер, 7-е издание (GPL). Переводчик: Mozilla Firefox Translations и Bergamot (MPL). Распознавание речи: NVIDIA NeMo Conformer-CTC Small (CC BY 4.0) и ONNX Runtime (MIT). Голоса: Kokoro-82M (Apache 2.0), произношение espeak-ng (GPL 3.0), сжатие звука lamejs (LGPL 3.0). Записи: LibriVox, общественное достояние.</p>
           </section>
         </div>
       </div>

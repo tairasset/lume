@@ -1,5 +1,5 @@
 import { Icon } from './icons';
-import { useJob } from './AudioPanel';
+import { useJob, useWork, workNote } from './AudioPanel';
 import type { Narration } from './useNarration';
 
 const clock = (s: number) => { const t = Math.max(0, Math.floor(s)); const h = Math.floor(t / 3600); return `${h ? `${h}:` : ''}${String(Math.floor(t / 60) % 60).padStart(h ? 2 : 1, '0')}:${String(t % 60).padStart(2, '0')}`; };
@@ -9,6 +9,8 @@ const SLEEP: (number | 'track' | undefined)[] = [undefined, 15, 30, 60, 'track']
 export function Player({ n, bookId, onPlay, onRepeat, onMore, onClose }: { n: Narration; bookId: string; onPlay: () => void; onRepeat: () => void; onMore: () => void; onClose: () => void }) {
   const t = n.tracks[n.track];
   const job = useJob();
+  const working = useWork();
+  const work = working?.bookId === bookId && (n.waiting || working.stage === 'error' || working.stage === 'limit') ? working : undefined;
   const next = <T,>(list: T[], v: T) => list[(list.indexOf(v) + 1) % list.length]!;
   return (
     <footer className={`player${n.waiting ? ' waiting' : ''}`} data-testid="player">
@@ -27,6 +29,7 @@ export function Player({ n, bookId, onPlay, onRepeat, onMore, onClose }: { n: Na
         <button className="round" aria-label="Запись" onClick={onMore}><Icon name="more" /></button>
       </div>
       {job?.bookId === bookId && !job.error && <p className="note">Сопоставляю с текстом, {Math.floor((job.done / job.total) * 100)}%</p>}
+      {work && <p className={`note${work.stage === 'error' ? ' error' : ''}`} role="status">{work.stage === 'read' ? 'Голос готовит продолжение…' : workNote(work)}</p>}
       {n.trouble && <p className="note error" role="alert">{n.trouble}</p>}
       <button className="round shut" aria-label="Закрыть плеер" onClick={onClose}><Icon name="close" /></button>
     </footer>

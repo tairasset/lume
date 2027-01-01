@@ -25,3 +25,5 @@
   .player { padding-inline: 10px; --text: var(--ink); --dim: color-mix(in oklab, var(--ink) 72%, var(--page)); } .keys { gap: 2px; } .keys .play { margin: 0 4px; } .keys .text { min-width: 44px; } .player .shut { display: none; }
   .seek { grid-template-columns: 48px minmax(0, 1fr) 48px; }
 }
+.voices { display: grid; gap: 12px; width: 100%; } .voices section { display: grid; gap: 8px; padding: 16px 18px; border-radius: 12px; background: var(--sink); } .voices b { font-size: 18px; } .voices .hint { margin: 0; }
+.voice-row { display: flex; align-items: center; gap: 10px; min-height: 46px; } .voice-row span { flex: 1; } .voice-row .round { background: color-mix(in oklab, currentColor 10%, transparent); }

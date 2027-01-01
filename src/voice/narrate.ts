@@ -11,7 +11,8 @@ import { VoiceError, VoiceLimit, voiceOf, type Voice } from './voices';
  * Lume читает книгу сама: озвучивает части вперёд от места чтения и складывает их к книге обычными файлами.
  * Готовое не пропадает: после перерыва или смены голоса работа идёт дальше с первой недостающей части.
  */
-export interface Plan { voice: string; whole?: boolean }
+/** whole — озвучить книгу до конца; paused — слушатель остановил сам, без него не продолжаем. */
+export interface Plan { voice: string; whole?: boolean; paused?: boolean }
 export interface Work {
   bookId: string;
   voice: Voice;
@@ -21,6 +22,7 @@ export interface Work {
   until?: number;
   part?: number;
 }
+export interface Place { chapter: number; block: number; offset: number }
 const planKey = (bookId: string) => `voice:${bookId}`;
 export const getPlan = (bookId: string) => getSetting<Plan>(planKey(bookId));
 
@@ -51,6 +53,28 @@ export function stopVoice(): void {
   life = undefined;
   tell(undefined);
 }
+/** Останавливает и запоминает это: сама Lume потом не продолжит. */
+export async function pauseVoice(bookId: string): Promise<void> {
+  if (life?.bookId === bookId) stopVoice();
+  const plan = await getPlan(bookId);
+  if (plan) await setSetting(planKey(bookId), { ...plan, paused: true });
+}
+/** Продолжает озвучивать книгу, если для неё выбран голос. */
+export async function ensureVoice(bookId: string, at: Place): Promise<void> {
+  if (life?.bookId === bookId) return voiceFrom(bookId, at.chapter, at.block, at.offset);
+  const plan = await getPlan(bookId);
+  if (plan && !life) void startVoice(bookId, { ...plan, paused: false }, at);
+}
+/** При запуске Lume берётся за книгу, которую просили озвучить целиком: так работа идёт день за днём по бесплатному лимиту. */
+export async function resumeVoice(): Promise<void> {
+  const plans = (await db.settings.where('key').startsWith('voice:').toArray()).map((s) => ({ bookId: s.key.slice(6), plan: s.value as Plan })).filter((p) => p.plan.whole && !p.plan.paused);
+  const places = await Promise.all(plans.map(async (p) => ({ ...p, progress: await db.progress.get(p.bookId) })));
+  const next = places.sort((a, b) => (b.progress?.updatedAt ?? 0) - (a.progress?.updatedAt ?? 0))[0];
+  if (!next || life || !(await db.books.get(next.bookId))) return;
+  const { progress: p } = next;
+  const block = p ? (await db.chapters.get([next.bookId, p.chapter]))?.blocks.findIndex((b) => b.id === p.blockId) ?? 0 : 0;
+  void startVoice(next.bookId, next.plan, { chapter: p?.chapter ?? 0, block: Math.max(0, block), offset: p?.offset ?? 0 });
+}
 /** Слушатель перешёл в другое место: озвучивать нужно оттуда. */
 export function voiceFrom(bookId: string, chapter: number, block: number, offset: number): void {
   if (life?.bookId !== bookId || cache.bookId !== bookId) return;
@@ -73,7 +97,7 @@ async function save(bookId: string, voice: Voice, made: { piece: Piece; file: Bl
 const store = async (bookId: string, voice: Voice, m: Made) => save(bookId, voice, { piece: m.piece, file: await toMp3(m.pcm), seconds: m.pcm.length / 24000, words: m.words });
 
 /** Начинает или продолжает озвучивать книгу. Запись живого диктора при этом убирается: у книги один звук. */
-export async function startVoice(bookId: string, plan: Plan, at: { chapter: number; block: number; offset: number }): Promise<void> {
+export async function startVoice(bookId: string, plan: Plan, at: Place): Promise<void> {
   const voice = voiceOf(plan.voice);
   if (!voice) return;
   stopVoice();

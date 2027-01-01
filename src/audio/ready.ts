@@ -13,8 +13,7 @@ const READY: Record<string, Ready> = {
   sherlock: { item: 'adventures_sherlock_holmes_rg_librivox', reader: 'Ruth Golding', seconds: 48567, mb: 371, files: ["adventuresholmes_01_doyle", "adventuresholmes_02_doyle", "adventuresholmes_03_doyle", "adventuresholmes_04_doyle", "adventuresholmes_05_doyle", "adventuresholmes_06_doyle", "adventuresholmes_07_doyle", "adventuresholmes_08_doyle", "adventuresholmes_09_doyle", "adventuresholmes_10_doyle", "adventuresholmes_11_doyle", "adventuresholmes_12_doyle", "adventuresholmes_13_doyle", "adventuresholmes_14_doyle", "adventuresholmes_15_doyle", "adventuresholmes_16_doyle", "adventuresholmes_17_doyle", "adventuresholmes_18_doyle", "adventuresholmes_19_doyle", "adventuresholmes_20_doyle", "adventuresholmes_21_doyle", "adventuresholmes_22_doyle", "adventuresholmes_23_doyle", "adventuresholmes_24_doyle"] },
 };
 /** Имя файла книги комплекта остаётся в её карточке: по нему и находим запись. */
-const SOON = new Set(['walden', 'sherlock']);
-export const readyFor = (fileName: string): Ready | undefined => { const n = fileName.replace(/\.epub$/, ''); return SOON.has(n) ? undefined : READY[n]; };
+export const readyFor = (fileName: string): Ready | undefined => READY[fileName.replace(/\.epub$/, '')];
 
 const read = (data: Uint8Array | undefined) => JSON.parse(new TextDecoder().decode(data)) as number[];
 

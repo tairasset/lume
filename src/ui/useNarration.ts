@@ -17,6 +17,8 @@ export interface Narration {
   trouble: string;
   /** Вызывается прямо в нажатии: iPhone разрешает звук только так, а сама запись появится чуть позже. */
   unlock: () => void;
+  /** Ждать эту часть от голоса и включить, как только она будет готова. */
+  expect: (index: number, voice?: string) => void;
   track: number;
   time: number;
   rate: number;
@@ -64,8 +66,10 @@ export function useNarration(bookId: string, title: string, author: string, cove
   const sleepAt = useRef<number>(undefined);
   const live = useRef({ tracks, maps, track, rate, sleep });
   live.current = { tracks, maps, track, rate, sleep };
-  /** Номер части, которую ждём от голоса. */
-  const hungry = useRef<number>(undefined);
+  /** Часть, которую ждём от голоса. Если указан голос, прежняя запись этой части не подходит. */
+  const hungry = useRef<{ index: number; voice?: string }>(undefined);
+  /** То же, но слушатель поставил на паузу. */
+  const parked = useRef<{ index: number; voice?: string }>(undefined);
   const again = useRef<{ index: number; seconds: number }>(undefined);
   const [settled, setSettled] = useState('');
   const loaded = useRef<{ hash: string; url: string }>(undefined);
@@ -94,14 +98,14 @@ export function useNarration(bookId: string, title: string, author: string, cove
     };
     let timer = 0;
     const started = () => { if (!loaded.current) return; setPlaying(true); setTrouble(''); clearInterval(timer); timer = window.setInterval(tick, 80); };
-    const paused = () => { setPlaying(false); clearInterval(timer); tick(); remember(); };
+    const paused = () => { setPlaying(hungry.current !== undefined); clearInterval(timer); tick(); remember(); };
     const ended = () => {
       if (!loaded.current) return;
       const { tracks: list, track: t, sleep: s } = live.current;
       if (s === 'track') return setSleepState(undefined);
       if (follows(list, t)) { load(t + 1, 0); void a.play().catch(() => undefined); }
       // Голос Lume ещё читает следующую часть: продолжим, как только она появится.
-      else if (list[t]?.voice) { hungry.current = list[t]!.index + 1; setWaiting(true); setPlaying(true); }
+      else if (list[t]?.voice) { hungry.current = { index: list[t]!.index + 1 }; setWaiting(true); setPlaying(true); }
     };
     const stuck = () => { if (loaded.current) setWaiting(true); };
     const moving = () => setWaiting(false);
@@ -157,22 +161,38 @@ export function useNarration(bookId: string, title: string, author: string, cove
     return true;
   }, []);
 
+  /** Включает часть, которую ждали, если она готова. */
+  const feed = useCallback((): boolean => {
+    const h = hungry.current;
+    const next = h ? live.current.tracks.findIndex((t) => t.index === h.index && (!h.voice || t.voice === h.voice)) : -1;
+    if (next < 0) return false;
+    hungry.current = undefined;
+    setWaiting(false);
+    load(next, 0);
+    void audio.current?.play().catch(() => setPlaying(false));
+    return true;
+  }, [load]);
+  const expect = useCallback((index: number, voice?: string) => {
+    parked.current = undefined;
+    hungry.current = { index, ...(voice ? { voice } : {}) };
+    if (feed()) return;
+    audio.current?.pause();
+    setWord(undefined);
+    setTrouble('');
+    setWaiting(true);
+    setPlaying(true);
+  }, [feed]);
+
   /** Новая запись или первое открытие: встаём туда, где остановились. */
   const key = tracks.map((t) => t.hash).join();
   useEffect(() => {
+    if (!key && hungry.current) return;
     if (!key) { audio.current?.pause(); loaded.current = undefined; again.current = undefined; setOn(false); return; }
     // Голос добавляет части по одной: то, что уже звучит, не трогаем.
     const here = live.current.tracks.findIndex((t) => t.hash === loaded.current?.hash);
-    if (here >= 0) {
-      live.current.track = here;
-      setTrack(here);
-      if (hungry.current !== undefined) {
-        const next = live.current.tracks.findIndex((t) => t.index === hungry.current);
-        if (next >= 0) { hungry.current = undefined; setWaiting(false); load(next, 0); void audio.current?.play().catch(() => { setPlaying(false); }); }
-      }
-      setSettled(key);
-      return;
-    }
+    if (here >= 0) { live.current.track = here; setTrack(here); }
+    if (hungry.current) feed();
+    if (here >= 0 || hungry.current || parked.current) return setSettled(key);
     void db.listening.get(bookId).then((l) => {
       if (l) { live.current.rate = l.rate; setRateState(l.rate); }
       const at = live.current.tracks.findIndex((t) => t.index === l?.track);
@@ -182,14 +202,16 @@ export function useNarration(bookId: string, title: string, author: string, cove
   }, [key, bookId, load]);
 
   const play = useCallback((from?: At) => {
-    hungry.current = undefined;
+    const wait = parked.current;
+    parked.current = hungry.current = undefined;
+    if (!from && wait) return expect(wait.index, wait.voice);
     if (from) load(from.track, from.ms / 1000);
     else if (again.current) load(again.current.index, again.current.seconds);
     again.current = undefined;
     void audio.current?.play().catch(() => undefined);
-  }, [load]);
+  }, [load, expect]);
   const pause = useCallback(() => {
-    if (hungry.current !== undefined) { hungry.current = undefined; setWaiting(false); setPlaying(false); }
+    if (hungry.current) { parked.current = hungry.current; hungry.current = undefined; setWaiting(false); setPlaying(false); }
     audio.current?.pause();
   }, []);
   const unlock = useCallback(() => {
@@ -209,6 +231,7 @@ export function useNarration(bookId: string, title: string, author: string, cove
     if (playing) void a.play().catch(() => undefined);
   }, [load, playing]);
   const seek = useCallback((t: number, s: number) => {
+    parked.current = undefined;
     const was = !audio.current?.paused;
     load(t, s);
     if (was) void audio.current?.play().catch(() => undefined);
@@ -252,5 +275,5 @@ export function useNarration(bookId: string, title: string, author: string, cove
     return () => { for (const [n] of acts) try { m.setActionHandler(n, null); } catch { /* то же */ } };
   }, [on, tracks.length, track, title, author, cover, play, pause, skip]);
 
-  return { tracks, ready: !!key && settled === key, on: on && tracks.length > 0, setOn, playing, waiting, trouble, unlock, track, time, rate, setRate, word, synced: maps.some((m) => m.length > 0), play, pause, skip, seek, find, spoken, sleep, setSleep };
+  return { tracks, ready: !!key && settled === key, expect, on: on && (tracks.length > 0 || waiting || !!parked.current), setOn, playing, waiting, trouble, unlock, track, time, rate, setRate, word, synced: maps.some((m) => m.length > 0), play, pause, skip, seek, find, spoken, sleep, setSleep };
 }

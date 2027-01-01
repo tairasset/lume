@@ -71,12 +71,13 @@ export async function saveBook(b: ImportedBook): Promise<'added' | 'exists'> {
 }
 
 export async function deleteBook(id: string): Promise<void> {
-  await db.transaction('rw', [...content(), db.progress, db.tracks, db.syncs, db.listening], async () => {
+  await db.transaction('rw', [...content(), db.progress, db.tracks, db.syncs, db.listening, db.settings], async () => {
     await db.chapters.where('bookId').equals(id).delete();
     await db.assets.where('bookId').equals(id).delete();
     await db.originals.delete(id);
     await db.progress.delete(id);
     await removeAudio(id);
+    await db.settings.delete(`voice:${id}`);
     await db.syncs.where('bookId').equals(id).delete();
     await db.books.delete(id);
   });

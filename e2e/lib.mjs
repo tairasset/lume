@@ -83,6 +83,6 @@ export const readAll = (page, store) => page.evaluate((store) => new Promise((ok
   const open = indexedDB.open('lume');
   open.onsuccess = () => {
     const get = open.result.transaction(store).objectStore(store).getAll();
-    get.onsuccess = () => { open.result.close(); ok(get.result.map((x) => (x.voice ? { ...x, voice: { ...x.voice, data: { size: x.voice.data.byteLength } } } : x))); };
+    get.onsuccess = () => { open.result.close(); ok(get.result.map((x) => (x.voice?.data ? { ...x, voice: { ...x.voice, data: { size: x.voice.data.byteLength } } } : x))); };
   };
 }), store);

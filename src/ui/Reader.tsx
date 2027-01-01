@@ -16,6 +16,9 @@ import { Player } from './Player';
 import { coverOf, markToday } from './shelf';
 import { TranslateCard, type Pick } from './TranslateCard';
 import { useNarration } from './useNarration';
+import { ensureVoice, getPlan, piecesOf, startVoice, voiceFrom } from '../voice/narrate';
+import { pieceAt } from '../voice/pieces';
+import type { Voice } from '../voice/voices';
 
 interface Props { bookId: string; at?: Anchor; listen?: boolean; appearance: Appearance; onAppearance: (p: Partial<Appearance>) => void; onClose: () => void }
 type Target = Anchor | { chapter: number; end: true };
@@ -397,15 +400,47 @@ export function Reader({ bookId, at, listen, appearance, onAppearance, onClose }
     voice.setOn(true);
     const w = voice.spoken();
     const main = flows.current[0];
-    if (!layout || !shown || !main || !voice.synced) return play();
+    if (!layout || !shown || !main || (!voice.synced && voice.tracks.length)) return play();
     const top = mode === 'scroll' ? stage.current!.scrollTop : layout.pages[page]!.top;
     const bottom = mode === 'scroll' ? top + stage.current!.clientHeight : layout.pages[Math.min(layout.pages.length, page + perTurn) - 1]!.bottom;
     const el = w && w.chapter === shown.chapter.index ? main.children[w.block] : undefined;
     const y = el && voice.time > 1 ? yOf(main, el, w!.start) : -1;
     if (y >= top && y < bottom) return play();
     const a = anchorAt(layout, top);
-    play(voice.find(a.chapter, shown.chapter.blocks.findIndex((b) => b.id === a.blockId), a.offset));
-  }, [voice, play, layout, shown, mode, page, perTurn, anchorAt]);
+    const place = { chapter: a.chapter, block: shown.chapter.blocks.findIndex((b) => b.id === a.blockId), offset: a.offset };
+    // Голос Lume мог ещё не дойти до этого места: тогда ждём нужную часть, а не перескакиваем к готовой.
+    if (!voice.tracks.length || voice.tracks[0]!.voice) {
+      voice.unlock();
+      void ensureVoice(bookId, place);
+      return void piecesOf(bookId).then((list) => {
+        const index = pieceAt(list, place.chapter, place.block, place.offset);
+        if (voice.tracks.some((t) => t.index === index)) play(voice.find(place.chapter, place.block, place.offset));
+        else voice.expect(index);
+      });
+    }
+    play(voice.find(place.chapter, place.block, place.offset));
+  }, [bookId, voice, play, layout, shown, mode, page, perTurn, anchorAt]);
+  /** Выбран голос Lume: он читает с открытой страницы. */
+  const readAloud = async (v: Voice, whole?: boolean) => {
+    if (!layout || !shown) return;
+    voice.unlock();
+    const a = anchorAt(layout, mode === 'scroll' ? stage.current!.scrollTop : layout.pages[page]!.top);
+    const place = { chapter: a.chapter, block: shown.chapter.blocks.findIndex((b) => b.id === a.blockId), offset: a.offset };
+    const same = voice.tracks.some((t) => t.voice === v.id);
+    void startVoice(bookId, { voice: v.id, whole: whole ?? v.engine !== 'kokoro' }, place);
+    if (whole && same) return;
+    setPanel(undefined);
+    setFollow(true);
+    voice.setOn(true);
+    voice.expect(pieceAt(await piecesOf(bookId), place.chapter, place.block, place.offset), v.id);
+  };
+  // Голос готовит части вперёд от того места, которое звучит или открыто.
+  useEffect(() => {
+    if (!shown) return;
+    if (listening && said) return voiceFrom(bookId, said.chapter, said.block, said.start);
+    const t = target.current;
+    if (!playing && t && !('end' in t)) voiceFrom(bookId, t.chapter, Math.max(0, shown.chapter.blocks.findIndex((b) => b.id === t.blockId)), t.offset);
+  }, [said, listening, playing, shown, page, bookId]);
   /** Запись только что подключили: включаем её, как только она встала на место. */
   const autoplay = useRef(false);
   useEffect(() => {
@@ -425,7 +460,7 @@ export function Reader({ bookId, at, listen, appearance, onAppearance, onClose }
   useEffect(() => {
     if (!startListening.current || !shown) return;
     startListening.current = false;
-    void db.tracks.where('bookId').equals(bookId).count().then((c) => (c ? voice.setOn(true) : setPanel('audio')));
+    void db.tracks.where('bookId').equals(bookId).count().then(async (c) => (c || (await getPlan(bookId)) ? voice.setOn(true) : setPanel('audio')));
   }, [shown, bookId, voice]);
 
   const turn = useCallback((step: 1 | -1) => {
@@ -703,7 +738,7 @@ export function Reader({ bookId, at, listen, appearance, onAppearance, onClose }
           <div className="scrim clear" onClick={() => setPanel(undefined)} />
           <aside className="panel" aria-label={panel === 'toc' ? 'Оглавление' : panel === 'audio' ? 'Слушать книгу' : 'Оформление'}>
             <button className="round panel-close" aria-label="Закрыть" onClick={() => setPanel(undefined)}><Icon name="close" /></button>
-            {panel === 'audio' ? <AudioPanel book={book} n={voice} onListen={() => { setPanel(undefined); playHere(); }} onStream={() => { autoplay.current = true; setPanel(undefined); }} /> : panel === 'toc' ? (
+            {panel === 'audio' ? <AudioPanel book={book} n={voice} onListen={() => { setPanel(undefined); playHere(); }} onVoice={(v, whole) => void readAloud(v, whole)} onStream={() => { autoplay.current = true; setPanel(undefined); }} /> : panel === 'toc' ? (
               <>
                 <h2>Оглавление</h2>
                 <ol className="toc">
