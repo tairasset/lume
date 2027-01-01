@@ -76,7 +76,7 @@ export async function syncBook(bookId: string): Promise<void> {
       for (const t of todo) {
         if (stop) return;
         const old = await db.syncs.get([bookId, t.hash]);
-        const sound = await openSound(t.file);
+        const sound = await openSound(t.file ?? await (await fetch(t.url!)).blob());
         let heard: HeardWord[] = old?.heard ?? [];
         let n = 0;
         tell({ bookId, done: before + (old?.until ?? 0), total, stage: 'listen' });

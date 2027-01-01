@@ -11,7 +11,7 @@ export function Player({ n, bookId, onPlay, onRepeat, onMore, onClose }: { n: Na
   const job = useJob();
   const next = <T,>(list: T[], v: T) => list[(list.indexOf(v) + 1) % list.length]!;
   return (
-    <footer className="player" data-testid="player">
+    <footer className={`player${n.waiting ? ' waiting' : ''}`} data-testid="player">
       <div className="seek">
         <span>{clock(n.time)}</span>
         <input type="range" aria-label="Место в записи" min={0} max={Math.round(t?.seconds ?? 1)} value={Math.round(n.time)} onChange={(e) => n.seek(n.track, Number(e.target.value))} />
@@ -27,6 +27,7 @@ export function Player({ n, bookId, onPlay, onRepeat, onMore, onClose }: { n: Na
         <button className="round" aria-label="Запись" onClick={onMore}><Icon name="more" /></button>
       </div>
       {job?.bookId === bookId && !job.error && <p className="note">Сопоставляю с текстом, {Math.floor((job.done / job.total) * 100)}%</p>}
+      {n.trouble && <p className="note error" role="alert">{n.trouble}</p>}
       <button className="round shut" aria-label="Закрыть плеер" onClick={onClose}><Icon name="close" /></button>
     </footer>
   );

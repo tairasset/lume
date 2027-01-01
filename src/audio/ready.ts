@@ -1,7 +1,7 @@
 import { db, type Track } from '../core/db';
 import { loadPack } from '../core/pack';
-import { openSound } from './decode';
-import { fileHash } from './sync';
+
+const pack = (fileName: string) => loadPack({ name: `voice-${fileName.replace(/\.epub$/, '')}`, parts: 1 });
 
 /** Готовые записи живых дикторов LibriVox (общественное достояние) к книгам комплекта. */
 export interface Ready { item: string; reader: string; seconds: number; mb: number; files: string[] }
@@ -13,26 +13,63 @@ const READY: Record<string, Ready> = {
   sherlock: { item: 'adventures_sherlock_holmes_rg_librivox', reader: 'Ruth Golding', seconds: 48567, mb: 371, files: ["adventuresholmes_01_doyle", "adventuresholmes_02_doyle", "adventuresholmes_03_doyle", "adventuresholmes_04_doyle", "adventuresholmes_05_doyle", "adventuresholmes_06_doyle", "adventuresholmes_07_doyle", "adventuresholmes_08_doyle", "adventuresholmes_09_doyle", "adventuresholmes_10_doyle", "adventuresholmes_11_doyle", "adventuresholmes_12_doyle", "adventuresholmes_13_doyle", "adventuresholmes_14_doyle", "adventuresholmes_15_doyle", "adventuresholmes_16_doyle", "adventuresholmes_17_doyle", "adventuresholmes_18_doyle", "adventuresholmes_19_doyle", "adventuresholmes_20_doyle", "adventuresholmes_21_doyle", "adventuresholmes_22_doyle", "adventuresholmes_23_doyle", "adventuresholmes_24_doyle"] },
 };
 /** Имя файла книги комплекта остаётся в её карточке: по нему и находим запись. */
-export const readyFor = (fileName: string): Ready | undefined => READY[fileName.replace(/\.epub$/, '')];
+const SOON = new Set(['walden', 'sherlock']);
+export const readyFor = (fileName: string): Ready | undefined => { const n = fileName.replace(/\.epub$/, ''); return SOON.has(n) ? undefined : READY[n]; };
 
-/** Качает запись с archive.org по главам. Для Барнума разметка уже сделана и лежит рядом с приложением. */
-export async function fetchReady(bookId: string, fileName: string, r: Ready, onPart: (n: number) => void): Promise<void> {
-  const tracks: Track[] = [];
-  let next = 0;
-  await Promise.all([0, 1, 2].map(async () => {
-    while (next < r.files.length) {
-      const index = next++;
-      const name = `${r.files[index]}_64kb.mp3`;
-      const res = await fetch(`https://archive.org/download/${r.item}/${name}`);
-      if (!res.ok) throw new Error(`archive.org ${res.status}`);
-      const file = new Blob([await res.arrayBuffer()], { type: 'audio/mpeg' });
-      tracks.push({ bookId, index, name, file, seconds: (await openSound(file)).seconds, hash: await fileHash(file) });
-      onPart(tracks.length);
-    }
-  }));
-  if (fileName === 'money.epub') {
-    const pack = await loadPack({ name: 'sync-money', parts: 1 }).catch(() => undefined);
-    for (const [hash, data] of pack ?? []) await db.syncs.put({ bookId, hash, data: data.slice().buffer, until: Infinity });
-  }
-  await db.tracks.bulkPut(tracks);
+const read = (data: Uint8Array | undefined) => JSON.parse(new TextDecoder().decode(data)) as number[];
+
+/** Подключает запись, которая звучит из сети. Разметка к ней сделана заранее (tools/build-voices.mjs), поэтому слушать можно сразу. */
+export async function streamReady(bookId: string, fileName: string, r: Ready): Promise<void> {
+  const parts = await pack(fileName);
+  const seconds = read(parts.get('seconds'));
+  const tracks = r.files.map((f, index): Track => {
+    const name = `${f}_64kb.mp3`;
+    return { bookId, index, name, url: `https://archive.org/download/${r.item}/${name}`, seconds: seconds[index]!, hash: `ready:${r.item}/${index}` };
+  });
+  await db.transaction('rw', db.tracks, db.syncs, db.listening, async () => {
+    await db.tracks.where('bookId').equals(bookId).delete();
+    await db.listening.delete(bookId);
+    await db.syncs.bulkPut(tracks.map((t) => ({ bookId, hash: t.hash, data: parts.get(String(t.index))!.slice().buffer, until: Infinity })));
+    await db.tracks.bulkPut(tracks);
+  });
 }
+
+/** Скачивание для прослушивания без сети идёт, даже если панель закрыли, и продолжается с недостающих частей. */
+export interface Download { bookId: string; done: number; total: number; error?: string }
+let now: Download | undefined;
+let stop = false;
+const watchers = new Set<() => void>();
+const tell = (d?: Download) => { now = d; watchers.forEach((w) => w()); };
+export const watchDownload = (w: () => void) => { watchers.add(w); return () => { watchers.delete(w); }; };
+export const currentDownload = () => now;
+export const stopDownload = () => { stop = true; };
+
+export async function downloadReady(bookId: string): Promise<void> {
+  if (now && !now.error) return;
+  stop = false;
+  const all = await db.tracks.where('bookId').equals(bookId).sortBy('index');
+  const todo = all.filter((t) => t.url && !t.file);
+  let done = all.length - todo.length;
+  tell({ bookId, done, total: all.length });
+  void navigator.storage?.persist?.();
+  try {
+    await Promise.all([0, 1].map(async () => {
+      for (let t = todo.shift(); t && !stop; t = todo.shift()) {
+        const res = await fetch(t.url!);
+        if (!res.ok) throw new Error(`archive.org ${res.status}`);
+        const file = new Blob([await res.arrayBuffer()], { type: 'audio/mpeg' });
+        // Запись могли убрать, пока файл качался.
+        if (!(await db.tracks.where('[bookId+index]').equals([bookId, t.index]).modify({ file }))) { stop = true; break; }
+        if (!stop) tell({ bookId, done: ++done, total: all.length });
+      }
+    }));
+    tell(undefined);
+  } catch (e) {
+    console.error(e);
+    stop = true;
+    tell({ bookId, done, total: all.length, error: /quota/i.test(String(e)) ? 'На устройстве не хватает места.' : 'Скачивание прервалось. Проверьте интернет и продолжите: готовые части сохранены.' });
+  }
+}
+
+/** Убирает скачанные файлы, запись снова звучит из сети. */
+export const forgetFiles = (bookId: string) => db.tracks.where('bookId').equals(bookId).modify((t) => { if (t.url) delete t.file; });

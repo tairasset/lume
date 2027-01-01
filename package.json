@@ -1,7 +1,7 @@
 {
   "name": "lume",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.4.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,6 +12,7 @@
     "test:e2e": "node e2e/run.mjs"
   },
   "dependencies": {
+    "@breezystack/lamejs": "^1.2.7",
     "@browsermt/bergamot-translator": "^0.4.9",
     "@fontsource-variable/caveat": "^6.0.3",
     "@fontsource-variable/geologica": "^6.0.3",
@@ -27,6 +28,7 @@
     "fflate": "^0.8.4",
     "onnxruntime-web": "^1.31.1",
     "pdfjs-dist": "^6.5.438",
+    "phonemizer": "^1.2.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "ts-fsrs": "^5.4.2"

@@ -406,6 +406,13 @@ export function Reader({ bookId, at, listen, appearance, onAppearance, onClose }
     const a = anchorAt(layout, top);
     play(voice.find(a.chapter, shown.chapter.blocks.findIndex((b) => b.id === a.blockId), a.offset));
   }, [voice, play, layout, shown, mode, page, perTurn, anchorAt]);
+  /** Запись только что подключили: включаем её, как только она встала на место. */
+  const autoplay = useRef(false);
+  useEffect(() => {
+    if (!autoplay.current || !voice.ready || !voice.synced) return;
+    autoplay.current = false;
+    playHere();
+  }, [voice, playHere]);
   const toVoice = () => { moving.current = ''; setFollow(true); };
   const repeat = () => {
     const w = voice.spoken();
@@ -696,7 +703,7 @@ export function Reader({ bookId, at, listen, appearance, onAppearance, onClose }
           <div className="scrim clear" onClick={() => setPanel(undefined)} />
           <aside className="panel" aria-label={panel === 'toc' ? 'Оглавление' : panel === 'audio' ? 'Слушать книгу' : 'Оформление'}>
             <button className="round panel-close" aria-label="Закрыть" onClick={() => setPanel(undefined)}><Icon name="close" /></button>
-            {panel === 'audio' ? <AudioPanel book={book} n={voice} onListen={() => { setPanel(undefined); playHere(); }} /> : panel === 'toc' ? (
+            {panel === 'audio' ? <AudioPanel book={book} n={voice} onListen={() => { setPanel(undefined); playHere(); }} onStream={() => { autoplay.current = true; setPanel(undefined); }} /> : panel === 'toc' ? (
               <>
                 <h2>Оглавление</h2>
                 <ol className="toc">

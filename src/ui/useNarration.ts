@@ -7,9 +7,16 @@ import { useLive } from './hooks';
 export interface At { track: number; ms: number }
 export interface Narration {
   tracks: Track[];
+  /** Запись открыта на нужном месте, можно включать. */
+  ready: boolean;
   on: boolean;
   setOn: (v: boolean) => void;
   playing: boolean;
+  /** Запись из сети ещё подгружается. */
+  waiting: boolean;
+  trouble: string;
+  /** Вызывается прямо в нажатии: iPhone разрешает звук только так, а сама запись появится чуть позже. */
+  unlock: () => void;
   track: number;
   time: number;
   rate: number;
@@ -28,6 +35,12 @@ export interface Narration {
   setSleep: (v: number | 'track' | undefined) => void;
 }
 
+/** Пустой звук, одна сотая секунды. */
+const SILENCE = 'data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+
+/** Идёт ли следующая часть сразу за этой: голос мог озвучить книгу с пропусками. */
+const follows = (list: Track[], t: number) => t + 1 < list.length && (!list[t]!.voice || list[t + 1]!.index === list[t]!.index + 1);
+
 /** Воспроизведение записи книги: один звук, место, скорость, таймер сна и слово, которое звучит. */
 export function useNarration(bookId: string, title: string, author: string, cover?: string): Narration {
   const tracks = useLive(() => db.tracks.where('bookId').equals(bookId).sortBy('index'), [bookId]) ?? [];
@@ -41,6 +54,8 @@ export function useNarration(bookId: string, title: string, author: string, cove
   const audio = useRef<HTMLAudioElement>(undefined);
   const [on, setOn] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const [trouble, setTrouble] = useState('');
   const [track, setTrack] = useState(0);
   const [time, setTime] = useState(0);
   const [rate, setRateState] = useState(1);
@@ -49,11 +64,15 @@ export function useNarration(bookId: string, title: string, author: string, cove
   const sleepAt = useRef<number>(undefined);
   const live = useRef({ tracks, maps, track, rate, sleep });
   live.current = { tracks, maps, track, rate, sleep };
+  /** Номер части, которую ждём от голоса. */
+  const hungry = useRef<number>(undefined);
+  const again = useRef<{ index: number; seconds: number }>(undefined);
+  const [settled, setSettled] = useState('');
   const loaded = useRef<{ hash: string; url: string }>(undefined);
 
   const remember = useCallback(() => {
     const a = audio.current;
-    if (a && loaded.current) void db.listening.put({ bookId, track: live.current.track, time: a.currentTime, rate: live.current.rate });
+    if (a && loaded.current) void db.listening.put({ bookId, track: live.current.tracks[live.current.track]?.index ?? 0, time: a.currentTime, rate: live.current.rate });
   }, [bookId]);
 
   useEffect(() => {
@@ -74,25 +93,45 @@ export function useNarration(bookId: string, title: string, author: string, cove
       if (Date.now() - saved > 5000) { saved = Date.now(); remember(); }
     };
     let timer = 0;
-    const started = () => { setPlaying(true); clearInterval(timer); timer = window.setInterval(tick, 80); };
+    const started = () => { if (!loaded.current) return; setPlaying(true); setTrouble(''); clearInterval(timer); timer = window.setInterval(tick, 80); };
     const paused = () => { setPlaying(false); clearInterval(timer); tick(); remember(); };
     const ended = () => {
+      if (!loaded.current) return;
       const { tracks: list, track: t, sleep: s } = live.current;
       if (s === 'track') return setSleepState(undefined);
-      if (t + 1 < list.length) { load(t + 1, 0); void a.play().catch(() => undefined); }
+      if (follows(list, t)) { load(t + 1, 0); void a.play().catch(() => undefined); }
+      // Голос Lume ещё читает следующую часть: продолжим, как только она появится.
+      else if (list[t]?.voice) { hungry.current = list[t]!.index + 1; setWaiting(true); setPlaying(true); }
+    };
+    const stuck = () => { if (loaded.current) setWaiting(true); };
+    const moving = () => setWaiting(false);
+    const failed = () => {
+      if (!loaded.current) return;
+      setWaiting(false);
+      const from = a.currentTime;
+      const index = live.current.track;
+      // Следующее нажатие начнёт загрузку заново с того же места.
+      loaded.current = undefined;
+      again.current = { index, seconds: from };
+      setPlaying(false);
+      setTrouble(live.current.tracks[index]?.file ? 'Эту часть записи не получилось открыть.' : 'Нет связи с archive.org. Проверьте интернет и нажмите ещё раз.');
     };
     a.addEventListener('play', started);
     a.addEventListener('pause', paused);
     a.addEventListener('ended', ended);
     a.addEventListener('seeked', tick);
+    a.addEventListener('waiting', stuck);
+    a.addEventListener('playing', moving);
+    a.addEventListener('error', failed);
     return () => {
       remember();
       clearInterval(timer);
       a.pause();
-      for (const [n, f] of [['play', started], ['pause', paused], ['ended', ended], ['seeked', tick]] as const) a.removeEventListener(n, f);
+      for (const [n, f] of [['play', started], ['pause', paused], ['ended', ended], ['seeked', tick], ['waiting', stuck], ['playing', moving], ['error', failed]] as const) a.removeEventListener(n, f);
       a.removeAttribute('src');
       if (loaded.current) URL.revokeObjectURL(loaded.current.url);
       loaded.current = undefined;
+      again.current = undefined;
       if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -106,10 +145,12 @@ export function useNarration(bookId: string, title: string, author: string, cove
     setTrack(index);
     if (loaded.current?.hash !== t.hash) {
       if (loaded.current) URL.revokeObjectURL(loaded.current.url);
-      loaded.current = { hash: t.hash, url: URL.createObjectURL(t.file) };
+      loaded.current = { hash: t.hash, url: t.file ? URL.createObjectURL(t.file) : t.url! };
       a.src = loaded.current.url;
     }
     a.currentTime = seconds;
+    // Пока запись не открылась, Safari может не запомнить место.
+    if (seconds && a.readyState < 1) a.addEventListener('loadedmetadata', () => { if (loaded.current?.hash === t.hash && a.currentTime < 1) a.currentTime = seconds; }, { once: true });
     a.defaultPlaybackRate = a.playbackRate = live.current.rate;
     a.preservesPitch = true;
     setTime(seconds);
@@ -119,25 +160,51 @@ export function useNarration(bookId: string, title: string, author: string, cove
   /** Новая запись или первое открытие: встаём туда, где остановились. */
   const key = tracks.map((t) => t.hash).join();
   useEffect(() => {
-    if (!key) { audio.current?.pause(); setOn(false); return; }
+    if (!key) { audio.current?.pause(); loaded.current = undefined; again.current = undefined; setOn(false); return; }
+    // Голос добавляет части по одной: то, что уже звучит, не трогаем.
+    const here = live.current.tracks.findIndex((t) => t.hash === loaded.current?.hash);
+    if (here >= 0) {
+      live.current.track = here;
+      setTrack(here);
+      if (hungry.current !== undefined) {
+        const next = live.current.tracks.findIndex((t) => t.index === hungry.current);
+        if (next >= 0) { hungry.current = undefined; setWaiting(false); load(next, 0); void audio.current?.play().catch(() => { setPlaying(false); }); }
+      }
+      setSettled(key);
+      return;
+    }
     void db.listening.get(bookId).then((l) => {
       if (l) { live.current.rate = l.rate; setRateState(l.rate); }
-      load(Math.min(l?.track ?? 0, live.current.tracks.length - 1), l?.time ?? 0);
+      const at = live.current.tracks.findIndex((t) => t.index === l?.track);
+      load(Math.max(0, at), at < 0 ? 0 : l!.time);
+      setSettled(key);
     });
   }, [key, bookId, load]);
 
   const play = useCallback((from?: At) => {
+    hungry.current = undefined;
     if (from) load(from.track, from.ms / 1000);
+    else if (again.current) load(again.current.index, again.current.seconds);
+    again.current = undefined;
     void audio.current?.play().catch(() => undefined);
   }, [load]);
-  const pause = useCallback(() => audio.current?.pause(), []);
+  const pause = useCallback(() => {
+    if (hungry.current !== undefined) { hungry.current = undefined; setWaiting(false); setPlaying(false); }
+    audio.current?.pause();
+  }, []);
+  const unlock = useCallback(() => {
+    const a = audio.current;
+    if (!a || loaded.current) return;
+    a.src = SILENCE;
+    void a.play().catch(() => undefined);
+  }, []);
   const skip = useCallback((s: number) => {
     const a = audio.current;
     if (!a) return;
     const next = a.currentTime + s;
     const { track: t, tracks: list } = live.current;
     if (next < 0 && t > 0) load(t - 1, Math.max(0, list[t - 1]!.seconds + next));
-    else if (next > (list[t]?.seconds ?? 0) && t + 1 < list.length) load(t + 1, 0);
+    else if (next > (list[t]?.seconds ?? 0) && follows(list, t)) load(t + 1, 0);
     else { a.currentTime = Math.max(0, next); return; }
     if (playing) void a.play().catch(() => undefined);
   }, [load, playing]);
@@ -177,7 +244,7 @@ export function useNarration(bookId: string, title: string, author: string, cove
   useEffect(() => {
     if (!('mediaSession' in navigator) || !on || !tracks.length) return;
     const m = navigator.mediaSession;
-    m.metadata = new MediaMetadata({ title, artist: author, album: tracks.length > 1 ? `${track + 1} из ${tracks.length}` : 'Lume', ...(cover ? { artwork: [{ src: cover }] } : {}) });
+    m.metadata = new MediaMetadata({ title, artist: author, album: tracks.length > 1 && !tracks[0]!.voice ? `${track + 1} из ${tracks.length}` : 'Lume', ...(cover ? { artwork: [{ src: cover }] } : {}) });
     const acts: [MediaSessionAction, MediaSessionActionHandler][] = [
       ['play', () => play()], ['pause', pause], ['seekbackward', () => skip(-15)], ['seekforward', () => skip(15)], ['previoustrack', () => skip(-15)], ['nexttrack', () => skip(15)],
     ];
@@ -185,5 +252,5 @@ export function useNarration(bookId: string, title: string, author: string, cove
     return () => { for (const [n] of acts) try { m.setActionHandler(n, null); } catch { /* то же */ } };
   }, [on, tracks.length, track, title, author, cover, play, pause, skip]);
 
-  return { tracks, on: on && tracks.length > 0, setOn, playing, track, time, rate, setRate, word, synced: maps.some((m) => m.length > 0), play, pause, skip, seek, find, spoken, sleep, setSleep };
+  return { tracks, ready: !!key && settled === key, on: on && tracks.length > 0, setOn, playing, waiting, trouble, unlock, track, time, rate, setRate, word, synced: maps.some((m) => m.length > 0), play, pause, skip, seek, find, spoken, sleep, setSleep };
 }

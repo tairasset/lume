@@ -63,8 +63,9 @@ export async function packStored(pack: Pack): Promise<boolean> {
   const cache = await caches.open('lume-data');
   return (await Promise.all(files(pack).map((f) => cache.match(f)))).every(Boolean);
 }
-export async function storePack(pack: Pack): Promise<void> {
+export async function storePack(pack: Pack, onPart?: (done: number, total: number) => void): Promise<void> {
   if (await packStored(pack)) return;
   const cache = await caches.open('lume-data');
-  await Promise.all(files(pack).map(async (f) => { if (!(await cache.match(f))) await cache.add(f); }));
+  let done = 0;
+  await Promise.all(files(pack).map(async (f) => { if (!(await cache.match(f))) await cache.add(f); onPart?.(++done, pack.parts); }));
 }

@@ -460,6 +460,48 @@ const tests = {
     await page.getByLabel('Пауза').waitFor();
     assert(!page.errors.length, page.errors.join());
   },
+  async 'аудио: готовая запись звучит сразу из сети, скачанная работает без сети'() {
+    if (!process.env.AUDIO) return console.log('   пропущено: нужна папка AUDIO');
+    for (const view of [DESKTOP, PHONE]) {
+      const page = await fresh(view);
+      const body = await readFile(join(process.env.AUDIO, 'learn.mp3'));
+      let asked = 0;
+      let down = false;
+      await page.context().route('https://archive.org/**', (r) => { asked++; return down ? r.abort() : r.fulfill({ headers: { 'access-control-allow-origin': '*', 'accept-ranges': 'bytes' }, contentType: 'audio/mpeg', body }); });
+      await page.goto(server.url);
+      await shelfReady(page);
+      const { id } = (await readAll(page, 'books')).find((b) => b.fileName === 'money.epub');
+      await page.goto(`${server.url}#/listen/${id}`);
+      await ready(page);
+      await page.getByRole('button', { name: 'Слушать сейчас' }).click();
+      await page.getByLabel('Пауза').waitFor();
+      await page.waitForFunction(() => CSS.highlights.get('lume-voiced')?.size > 0);
+      assert(asked < 4, `До прослушивания скачано частей: ${asked}`);
+      assert((await readAll(page, 'tracks')).every((t) => !t.file), 'Запись сохранилась без спроса');
+      await page.getByLabel('Запись', { exact: true }).click();
+      await page.getByRole('button', { name: /^Скачать, 45 МБ/ }).click();
+      await page.getByText('Запись скачана, можно слушать без интернета.').waitFor();
+      down = true;
+      await page.reload();
+      await ready(page);
+      const play = page.getByTestId('player').getByLabel('Слушать', { exact: true });
+      await play.click();
+      await page.getByLabel('Пауза').waitFor();
+      await page.waitForTimeout(700);
+      assert(!(await page.getByText('Нет связи').count()), 'Скачанная запись просит интернет');
+      await page.getByLabel('Запись', { exact: true }).click();
+      await page.getByText('Удалить файлы и слушать из сети').click();
+      await page.getByText('Запись звучит из интернета').waitFor();
+      await page.reload();
+      await ready(page);
+      await page.getByTestId('player').getByLabel('Слушать', { exact: true }).click();
+      await page.getByText('Нет связи с archive.org').waitFor();
+      down = false;
+      await page.getByTestId('player').getByLabel('Слушать', { exact: true }).click();
+      await page.getByLabel('Пауза').waitFor();
+      assert(!page.errors.length, page.errors.join());
+    }
+  },
   async 'книгу можно перетащить в окно'() {
     const page = await fresh(DESKTOP);
     await page.goto(server.url);

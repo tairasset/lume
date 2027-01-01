@@ -48,6 +48,23 @@ export async function withEars<T>(work: (ears: Ear[]) => Promise<T>): Promise<T>
 }
 
 const WINDOW = 24, LAP = 2;
+async function hearPcm(ears: Ear[], pcm: Float32Array, start: number, length: number, stopped: () => boolean): Promise<HeardWord[]> {
+  const starts: number[] = [];
+  for (let t = 0; t < length; t += WINDOW) starts.push(t);
+  const parts: HeardWord[][] = [];
+  let turn = 0;
+  await Promise.all(ears.map(async (ear) => {
+    while (turn < starts.length && !stopped()) {
+      const k = turn++;
+      const t = starts[k]!;
+      const a = Math.max(0, t - LAP), b = Math.min(length, t + WINDOW + LAP);
+      const heard = await ear.listen(pcm.slice(Math.floor(a * RATE), Math.ceil(b * RATE)));
+      parts[k] = heard.filter((w) => { const mid = a + (w.start + w.end) / 2; return mid >= t && mid < t + WINDOW; })
+        .map((w) => ({ text: w.text, from: Math.round((start + a + w.start) * 1000), to: Math.round((start + a + w.end) * 1000) }));
+    }
+  }));
+  return parts.flat();
+}
 /** Слушает запись кусками; onPart отдаёт слова по мере готовности. */
 export async function hear(ears: Ear[], sound: Sound, stopped: () => boolean, onPart: (done: number, words: HeardWord[]) => Promise<void> | void, before: HeardWord[] = [], from = 0): Promise<HeardWord[]> {
   const words = [...before];
@@ -55,24 +72,23 @@ export async function hear(ears: Ear[], sound: Sound, stopped: () => boolean, on
     if (slice.start < from - 0.01) continue;
     if (stopped()) return words;
     const pcm = await decodeSlice(slice);
-    const length = pcm.length / RATE;
-    const starts: number[] = [];
-    for (let t = 0; t < length; t += WINDOW) starts.push(t);
-    const parts: HeardWord[][] = [];
-    let turn = 0;
-    await Promise.all(ears.map(async (ear) => {
-      while (turn < starts.length && !stopped()) {
-        const k = turn++;
-        const t = starts[k]!;
-        const a = Math.max(0, t - LAP), b = Math.min(length, t + WINDOW + LAP);
-        const heard = await ear.listen(pcm.slice(Math.floor(a * RATE), Math.ceil(b * RATE)));
-        parts[k] = heard.filter((w) => { const mid = a + (w.start + w.end) / 2; return mid >= t && mid < t + WINDOW; })
-          .map((w) => ({ text: w.text, from: Math.round((slice.start + a + w.start) * 1000), to: Math.round((slice.start + a + w.end) * 1000) }));
-      }
-    }));
+    const heard = await hearPcm(ears, pcm, slice.start, pcm.length / RATE, stopped);
     if (stopped()) return words;
-    words.push(...parts.flat());
+    words.push(...heard);
     await onPart(slice.start + slice.seconds, words);
   }
   return words;
+}
+
+/** Разбирает готовый звук: им пользуются голоса, которые не сообщают время слов. */
+export async function listenPcm(pcm: Float32Array, rate: number): Promise<HeardWord[]> {
+  const ctx = new OfflineAudioContext(1, Math.ceil((pcm.length / rate) * RATE), RATE);
+  const buffer = ctx.createBuffer(1, pcm.length, rate);
+  buffer.copyToChannel(pcm as Float32Array<ArrayBuffer>, 0);
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  source.connect(ctx.destination);
+  source.start();
+  const out = (await ctx.startRendering()).getChannelData(0);
+  return withEars((ears) => hearPcm(ears, out, 0, out.length / RATE, () => false));
 }

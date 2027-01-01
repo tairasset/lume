@@ -22,7 +22,7 @@ export default defineConfig(({ mode }) => {
             workbox: {
               globPatterns: ['**/*.{js,css,html,woff2,png,svg,jpg,webp,bin,epub,wasm}'], globIgnores: ['lume-data/**'], maximumFileSizeToCacheInBytes: 12e6,
               // Модель переводчика (34 МБ) сохраняется при первом переводе и дальше работает офлайн.
-              runtimeCaching: [{ urlPattern: /\/lume-data\//, handler: 'CacheFirst', options: { cacheName: 'lume-data', expiration: { maxEntries: 10 } } }],
+              runtimeCaching: [{ urlPattern: /\/lume-data\//, handler: 'CacheFirst', options: { cacheName: 'lume-data', expiration: { maxEntries: 40 } } }],
             },
             manifest: {
               name: 'Lume', short_name: 'Lume', lang: 'ru',

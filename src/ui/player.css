@@ -7,6 +7,8 @@
 .keys .text { min-width: 48px; height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; border-radius: 22px; font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums; color: var(--text); }
 .keys .round { color: var(--text); }
 .keys .play { display: grid; place-items: center; width: 54px; height: 54px; margin: 0 6px; border-radius: 50%; background: var(--gold); color: var(--on-gold); } .keys .play .icon { width: 28px; height: 28px; } .keys .play path { stroke-width: 2.2; }
+/* Запись из сети подгружается: кольцо вокруг кнопки. */
+.player.waiting .play { outline: 3px solid color-mix(in oklab, var(--gold) 45%, transparent); outline-offset: 3px; animation: wait 1.1s ease-in-out infinite alternate; } @keyframes wait { to { outline-color: transparent; } } @media (prefers-reduced-motion: reduce) { .player.waiting .play { animation: none; } }
 .player .note { font-size: 13px; color: var(--dim); }
 .player .shut { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); }
 .to-voice { position: fixed; z-index: 16; left: 50%; bottom: calc(112px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 20px; border-radius: 22px; background: var(--gold); color: var(--on-gold); font-weight: 600; box-shadow: 0 10px 30px rgb(0 0 0 / 0.35); }

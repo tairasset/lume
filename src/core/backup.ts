@@ -24,7 +24,7 @@ interface Manifest {
 export async function exportBackup(): Promise<Blob> {
   const books = await db.books.toArray();
   const notes = await db.notes.toArray();
-  const syncs = (await db.syncs.toArray()).filter((s) => s.until === Infinity);
+  const syncs = (await db.syncs.toArray()).filter((s) => s.until === Infinity && !s.hash.startsWith('ready:'));
   const manifest: Manifest = {
     app: 'lume', format: FORMAT, createdAt: Date.now(),
     books: books.map(({ id, checksum, format, fileName, addedAt }) => ({ id, checksum, format, fileName, addedAt })),

@@ -1,6 +1,6 @@
 import { useRef, useState, useSyncExternalStore } from 'react';
 import { SoundError } from '../audio/decode';
-import { fetchReady, readyFor } from '../audio/ready';
+import { currentDownload, downloadReady, forgetFiles, readyFor, stopDownload, streamReady, watchDownload } from '../audio/ready';
 import { addRecording, currentJob, pendingTracks, stopSync, syncBook, watchJob } from '../audio/sync';
 import { removeAudio } from '../core/db';
 import type { Book } from '../core/model';
@@ -13,15 +13,19 @@ export const useJob = () => useSyncExternalStore(watchJob, currentJob);
 export const ACCEPT = '.mp3,.m4b,.m4a,.aac,audio/mpeg,audio/mp4,audio/x-m4b';
 
 /** Запись к книге: добавить свою, скачать готовую, сопоставить с текстом. */
-export function AudioPanel({ book, n, onListen }: { book: Book; n: Narration; onListen: () => void }) {
+export function AudioPanel({ book, n, onListen, onStream }: { book: Book; n: Narration; onListen: () => void; onStream: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [sure, setSure] = useState(false);
   const job = useJob();
+  const load = useSyncExternalStore(watchDownload, currentDownload);
   const pending = useLive(() => pendingTracks(book.id), [book.id, n.tracks.length, job?.bookId]);
   const ready = readyFor(book.fileName);
   const mine = job?.bookId === book.id ? job : undefined;
+  const online = n.tracks.filter((t) => t.url);
+  const left = online.filter((t) => !t.file).length;
+  const loading = load?.bookId === book.id ? load : undefined;
   const total = n.tracks.reduce((a, t) => a + t.seconds, 0);
 
   const add = async (files: File[]) => {
@@ -38,17 +42,18 @@ export function AudioPanel({ book, n, onListen }: { book: Book; n: Narration; on
     }
     setBusy('');
   };
-  const take = async () => {
+  /** Запись звучит из сети: скачивать её заранее не нужно. */
+  const stream = async () => {
     if (!ready) return;
+    n.unlock();
     setError('');
-    setBusy('Скачиваю запись…');
+    setBusy('Подключаю запись…');
     try {
-      await fetchReady(book.id, book.fileName, ready, (k) => setBusy(`Скачиваю запись, ${k} из ${ready.files.length}`));
-      void navigator.storage?.persist?.();
-      void syncBook(book.id);
+      await streamReady(book.id, book.fileName, ready);
+      onStream();
     } catch (e) {
       console.error(e);
-      setError('Запись не скачалась. Проверьте интернет и попробуйте ещё раз.');
+      setError('Не получилось подключить запись. Проверьте интернет и попробуйте ещё раз.');
     }
     setBusy('');
   };
@@ -71,10 +76,31 @@ export function AudioPanel({ book, n, onListen }: { book: Book; n: Narration; on
           {!mine && !!pending?.length && <div className="syncing"><p>Запись ещё не вся сопоставлена с текстом.</p><button className="btn quiet" disabled={!!job && !job.error} onClick={() => void syncBook(book.id)}>{n.synced ? 'Продолжить' : 'Сопоставить с текстом'}</button></div>}
           {!mine && pending && !pending.length && <p className="ok">{n.synced ? 'Текст и голос идут вместе.' : 'Запись не совпала с текстом книги. Слушать можно, но без подсветки: возможно, это другой перевод или другая книга.'}</p>}
           {mine?.error && <div className="syncing"><p className="error">{mine.error}</p><button className="btn quiet" onClick={() => void syncBook(book.id)}>Продолжить</button></div>}
+          {online.length > 0 && (
+            <div className="syncing">
+              {loading && !loading.error ? (
+                <>
+                  <p role="status">Скачиваю, {loading.done} из {loading.total}. Слушать и читать можно уже сейчас.</p>
+                  <div className="track"><i style={{ width: `${(loading.done / loading.total) * 100}%` }} /></div>
+                  <button className="link" onClick={stopDownload}>Остановить</button>
+                </>
+              ) : left ? (
+                <>
+                  <p>{loading?.error ?? 'Запись звучит из интернета. Чтобы слушать без сети, скачайте её.'}</p>
+                  <button className="btn quiet" disabled={!!load && !load.error} onClick={() => void downloadReady(book.id)}><Icon name="down" />{left < online.length ? 'Докачать' : 'Скачать'}{ready && left === online.length ? `, ${ready.mb} МБ` : ''}</button>
+                </>
+              ) : (
+                <>
+                  <p>Запись скачана, можно слушать без интернета.</p>
+                  <button className="link" onClick={() => void forgetFiles(book.id)}>Удалить файлы и слушать из сети</button>
+                </>
+              )}
+            </div>
+          )}
           <hr />
           <div className="row">
             <button className="btn quiet" onClick={() => input.current?.click()}>Заменить запись</button>
-            {sure ? <button className="btn danger" onClick={() => { setSure(false); if (mine) stopSync(); n.pause(); void removeAudio(book.id); }}>Точно убрать</button> : <button className="btn quiet" onClick={() => setSure(true)}><Icon name="trash" />Убрать</button>}
+            {sure ? <button className="btn danger" onClick={() => { setSure(false); if (mine) stopSync(); if (loading) stopDownload(); n.pause(); void removeAudio(book.id); }}>Точно убрать</button> : <button className="btn quiet" onClick={() => setSure(true)}><Icon name="trash" />Убрать</button>}
           </div>
         </>
       ) : (
@@ -82,8 +108,9 @@ export function AudioPanel({ book, n, onListen }: { book: Book; n: Narration; on
           {ready && (
             <div className="ready">
               <b>Есть живая запись</b>
-              <p>Читает {ready.reader}, {hours(ready.seconds)}, {ready.mb} МБ. LibriVox, бесплатно.</p>
-              <button className="btn gold" onClick={() => void take()}><Icon name="down" />Скачать запись</button>
+              <p>Читает {ready.reader}, {hours(ready.seconds)}. LibriVox, бесплатно. Текст подсвечивается вслед за голосом.</p>
+              <button className="btn gold" onClick={() => void stream()}><Icon name="play" />Слушать сейчас</button>
+              <p className="hint">Скачивать не нужно. Если понадобится слушать без интернета, запись можно будет скачать здесь же, это {ready.mb} МБ.</p>
             </div>
           )}
           <button className={`btn ${ready ? 'quiet' : 'gold'}`} onClick={() => input.current?.click()}><Icon name="plus" />Добавить свой файл</button>

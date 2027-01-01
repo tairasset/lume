@@ -2,8 +2,8 @@ import Dexie, { type Table } from 'dexie';
 import type { Asset, Book, Chapter, ImportedBook, Note, Progress, Word } from './model';
 
 interface Original { bookId: string; data: ArrayBuffer }
-/** Запись книги: один файл или несколько по порядку. Файл не раскодирован и никуда не отправляется. */
-export interface Track { bookId: string; index: number; name: string; file: Blob; seconds: number; hash: string; }
+/** Запись книги: один файл или несколько по порядку. Файл не раскодирован и никуда не отправляется. Готовая запись без файла звучит прямо из сети. */
+export interface Track { bookId: string; index: number; name: string; file?: Blob; url?: string; seconds: number; hash: string; /** Голос Lume, который это прочитал. */ voice?: string }
 /** Где в записи звучит каждое слово. Ключ — сам файл, поэтому разметка подходит к тому же файлу на другом устройстве. */
 export interface Sync {
   bookId: string;
@@ -14,6 +14,7 @@ export interface Sync {
   /** Услышанные слова, пока разбор не закончен: после перерыва он продолжается с того же места. */
   heard?: { text: string; from: number; to: number }[];
 }
+/** track — номер части (Track.index), а не место в списке: голос добавляет части в середину. */
 export interface Listening { bookId: string; track: number; time: number; rate: number }
 interface Setting { key: string; value: unknown }
 
